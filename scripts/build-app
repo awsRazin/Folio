@@ -1,0 +1,20 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+configuration=${CONFIGURATION:-release}
+./scripts/swiftpm build -c "$configuration" "$@"
+if [[ "$configuration" == debug ]]; then
+    app=".build/Folio Preview.app"
+else
+    app="Folio.app"
+fi
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp ".build/$configuration/Folio" "$app/Contents/MacOS/Folio"
+cp Resources/Info.plist "$app/Contents/"
+if [[ "$configuration" == debug ]]; then
+    plutil -replace CFBundleIdentifier -string local.folio.macnotes.preview "$app/Contents/Info.plist"
+fi
+cp Resources/Folio.icns Resources/Folio.png Resources/Landscape.png "$app/Contents/Resources/"
+codesign --force --sign - --timestamp=none "$app"
+codesign --verify --strict "$app"
+echo "Ready at $PWD/$app"

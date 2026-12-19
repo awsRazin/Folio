@@ -1,0 +1,84 @@
+import CoreGraphics
+import Foundation
+
+public enum PageShape: String, Codable, CaseIterable, Sendable {
+    case circle, ellipse, square, rectangle, triangle, diamond, line, arrow, star
+
+    public var isLine: Bool { self == .line || self == .arrow }
+    public var isRegular: Bool { self == .square || self == .circle }
+}
+
+/// All coordinates are in the page's fixed paper space. Image data is embedded
+/// so pages remain portable when the imported file moves or goes offline.
+public struct PageObject: Identifiable, Codable, Equatable, Sendable {
+    public enum Content: Codable, Equatable, Sendable {
+        case image(Data)
+        case sticker(String)
+        case shape(PageShape)
+    }
+    public var id: UUID
+    public let content: Content
+    public var frame: CGRect
+    public var color: Int
+    public var width: CGFloat
+    public var filled: Bool
+    public var flipX: Bool
+    public var flipY: Bool
+
+    public init(_ content: Content, frame: CGRect, color: Int = 0x24282E,
+                width: CGFloat = 3.5, filled: Bool = false,
+                flipX: Bool = false, flipY: Bool = false) {
+        id = UUID()
+        self.content = content
+        self.frame = frame
+        self.color = color
+        self.width = width
+        self.filled = filled
+        self.flipX = flipX
+        self.flipY = flipY
+    }
+
+    public var shape: PageShape? {
+        if case let .shape(value) = content { return value }
+        return nil
+    }
+
+    public var locksAspect: Bool { shape?.isRegular ?? true }
+
+    public mutating func move(to origin: CGPoint) {
+        frame.origin = CGPoint(x: max(0, min(origin.x, InkPage.size.width - frame.width)),
+                               y: max(0, min(origin.y, InkPage.size.height - frame.height)))
+    }
+
+    /// Resize from a fixed opposite corner, keeping the object on its paper.
+    public mutating func resize(from anchor: CGPoint, to point: CGPoint, proportional: Bool = false) {
+        let xSign: CGFloat = anchor.x == frame.minX ? 1 : -1
+        let ySign: CGFloat = anchor.y == frame.minY ? 1 : -1
+        let limitX = xSign > 0 ? InkPage.size.width - anchor.x : anchor.x
+        let limitY = ySign > 0 ? InkPage.size.height - anchor.y : anchor.y
+        let minimum: CGFloat = shape?.isLine == true ? 0 : 16
+        var w = min(limitX, max(minimum, (point.x - anchor.x) * xSign))
+        var h = min(limitY, max(minimum, (point.y - anchor.y) * ySign))
+        if (locksAspect || proportional) && frame.width > 0 && frame.height > 0 {
+            let factor = min(max(w / frame.width, h / frame.height),
+                             limitX / frame.width, limitY / frame.height)
+            w = frame.width * factor
+            h = frame.height * factor
+        }
+        frame = CGRect(x: anchor.x, y: anchor.y, width: w * xSign, height: h * ySign).standardized
+    }
+
+    public static func drawn(_ shape: PageShape, from start: CGPoint, to end: CGPoint,
+                             color: Int, width: CGFloat, filled: Bool) -> PageObject {
+        let dx = end.x - start.x
+        let dy = end.y - start.y
+        let side = min(max(abs(dx), abs(dy)),
+                       dx < 0 ? start.x : InkPage.size.width - start.x,
+                       dy < 0 ? start.y : InkPage.size.height - start.y)
+        let w = shape.isRegular ? (dx < 0 ? -side : side) : dx
+        let h = shape.isRegular ? (dy < 0 ? -side : side) : dy
+        let box = CGRect(x: start.x, y: start.y, width: w, height: h).standardized
+        return PageObject(.shape(shape), frame: box, color: color, width: width, filled: filled,
+                          flipX: shape.isLine && dx < 0, flipY: shape.isLine && dy < 0)
+    }
+}

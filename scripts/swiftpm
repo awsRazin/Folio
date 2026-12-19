@@ -1,0 +1,35 @@
+#!/bin/bash
+set -eo pipefail
+cd "$(dirname "$0")/.."
+command=${1:?Usage: scripts/swiftpm build|test [options]}
+shift
+
+compiler=$(xcrun --find swiftc)
+tools=${compiler%/usr/bin/swiftc}
+arch=$(uname -m)
+interface="$tools/usr/lib/swift/pm/ManifestAPI/PackageDescription.swiftmodule/$arch-apple-macos"
+export CLANG_MODULE_CACHE_PATH="$PWD/.build/ModuleCache"
+mkdir -p "$CLANG_MODULE_CACHE_PATH"
+flags=()
+
+# Some Command Line Tools updates leave an old private interface in front of
+# Swift 6's public one. Select the matching module locally for the manifest.
+if [[ -f "$interface.private.swiftinterface" ]] &&
+    grep -q 'Apple Swift version 5\.' "$interface.private.swiftinterface" &&
+    grep -q 'Apple Swift version 6\.' "$interface.swiftinterface"; then
+    module="$CLANG_MODULE_CACHE_PATH/PackageDescription-$arch.swiftmodule"
+    "$compiler" -frontend -compile-module-from-interface -module-name PackageDescription \
+        -target "$arch-apple-macosx14.0" -sdk "$(xcrun --show-sdk-path)" \
+        -module-cache-path "$CLANG_MODULE_CACHE_PATH" "$interface.swiftinterface" -o "$module"
+    flags+=(-Xbuild-tools-swiftc -Xfrontend -Xbuild-tools-swiftc "-swift-module-file=PackageDescription=$module")
+fi
+
+# Standalone Command Line Tools ship Swift Testing separately from the SDK.
+developer="$tools/Library/Developer"
+if [[ "$command" == test && -d "$developer/Frameworks/Testing.framework" && ! -d "$developer/Frameworks/XCTest.framework" ]]; then
+    flags+=(--disable-xctest -Xswiftc "-F$developer/Frameworks"
+        -Xlinker -rpath -Xlinker "$developer/Frameworks"
+        -Xlinker -rpath -Xlinker "$developer/usr/lib")
+fi
+
+exec swift "$command" "${flags[@]}" "$@"
