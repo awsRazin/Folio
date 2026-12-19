@@ -1,64 +1,115 @@
-# Folio
+<p align="center">
+  <img src="Resources/Folio.png" width="96" alt="Folio app icon">
+</p>
 
-Open **Folio.app** to start writing. The included build runs on Apple silicon Macs with macOS 14 or later. Folio works offline without an account.
+<h1 align="center">Folio</h1>
 
-Press **⌘N** for a note. Enter a title and press **Return** to start writing. You can leave the title empty and Folio will use your first line in the notes list. The welcome note and three templates are ordinary notes. Edit them, duplicate them, or move them to Trash.
+<p align="center">
+  A native Mac notebook for typed notes, handwriting, and sketches.<br>
+  Works offline and saves everything on your Mac.
+</p>
 
-## Everyday shortcuts
+<p align="center">
+  <a href="INSTALL.md"><strong>Install Folio</strong></a> ·
+  <a href="https://github.com/awsRazin/Folio/archive/refs/heads/main.zip">Download source ZIP</a> ·
+  <a href="#your-first-note">First note</a> ·
+  <a href="#handwriting-and-drawing">Drawing tools</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a>
+</p>
 
-| Keys | Action |
-| --- | --- |
-| ⌘N | Create a note in the current collection |
-| ⇧⌘N | Create a folder |
-| ⌘F | Search titles and text in the current collection |
-| ⇧⌘F | Hide or show both sidebars |
-| ⇧⌘K | Switch between typing and drawing |
-| ⌘B, ⌘I, ⌘U | Toggle bold, italics, or underline |
-| ⇧⌘L | Make a checklist |
-| ⌘D | Duplicate a note |
-| ⇧⌘P | Pin or unpin |
-| ⇧⌘D | Add to or remove from Favorites |
-| ⌘Delete | Move a note to Trash or restore it in Trash |
-| ⇧⌘E | Export the selected note as rich text |
+![Folio in Draw mode with a mountain sketch, a highlighted river, and stickers on dotted paper](docs/images/drawing.png)
 
-Click a checkbox to mark it done. Return continues a list, and Return on an empty item ends it. Drag a note onto a folder to move it. Right-click a note or folder for more actions. Use the half-filled circle beside Folio to change the appearance.
+## Install on macOS
 
-## Images, stickers and shapes
+Folio runs on **macOS 14 Sonoma or later**. This repository ships source code. Build the app on your Mac with Apple's Command Line Tools or Xcode and a Swift 6 toolchain.
 
-Choose the photo, smiling face, or overlapping shapes in the toolbar. You can also paste a copied image or drag an image file from Finder. Folio embeds the image so moving the original file won't break the note. Imported photos are scaled down to a maximum of 1,800 pixels on the longer side.
+**New to Terminal?** Follow the [step-by-step installation guide](INSTALL.md). It covers downloading the ZIP, building the app, and moving it into Applications.
 
-In **Text**, the 16 stickers and nine shapes are inline pictures. Choose **Export as Rich Text** to keep them in an RTFD document. Plain text omits pictures.
-
-In **Draw**, choose a shape and click to place it, or drag to set its size. Circles and squares keep equal sides. Hold Shift while drawing a line or arrow to make it horizontal or vertical.
-
-Use the arrow tool to select an object, drag it to move it, or drag a corner to resize. Drag either end of a line or arrow to change its direction. The second toolbar row lets you change a shape's color, thickness and fill, duplicate an item, put it in front of or behind other objects, or delete it. Ink stays above objects so you can annotate and erase without damaging a photo.
-
-**Auto Shapes** is on by default. With the pen, draw a circle, square, rectangle, ellipse, triangle or diamond in one near-closed stroke. Lift the pen to straighten it. Click **Keep Sketch** to restore the original stroke. If you're writing large letters, you can switch off Auto Shapes using the wand.
-
-## Handwriting and drawing
-
-Open a note and choose **Draw**. Draw on the page with a graphics tablet, mouse, or trackpad. Folio varies pen width when the tablet driver reports pressure to macOS. Select **Text** to return to your typed note. Both parts autosave together.
-
-Choose a pen, highlighter, or eraser on the toolbar. Select a color and click the dot beside it to adjust thickness. Use the page menu at the right to choose lined, blank, dotted, or grid paper. Add pages with the **+** page button below the canvas. Use **⇧⌘F** for more room.
-
-Choose **File → Export Drawings as PDF** to share the drawn pages, including their images, stickers and shapes. The rich text and plain text exports contain only the typed portion.
-
-## Where your notes live
-
-Folio saves automatically to `~/Library/Application Support/Folio/Library.json`. It keeps the previous saved version as `Library.backup.json`. The files contain readable text and formatted data. There is no cloud sync or app-specific encryption.
-
-To make a separate backup, quit Folio and copy the whole Folio data folder. In Finder press **⇧⌘G** and paste `~/Library/Application Support/Folio/` to find it. To share one note, use **File → Export as Rich Text** or **Export as Plain Text**.
-
-## Build from source
-
-Install Apple's Swift 6 Command Line Tools or Xcode. No third-party packages are required. From this folder run the following commands.
+If you already have Git and Swift 6, run these commands in Terminal.
 
 ```sh
-./scripts/swiftpm test
+git clone https://github.com/awsRazin/Folio.git
+cd Folio
 ./scripts/build-app
 open Folio.app
 ```
 
-The build script packages the executable with its artwork and signs it locally. Quit Folio before rebuilding the app. The signature is intended for local use on this Mac.
+## Your first note
 
-SwiftUI views and the AppKit text editor are in `Sources/Folio`. Models, search, and file storage are in `Sources/FolioCore`. To regenerate the bundled artwork, run `swift Artwork/DrawIcon.swift` and `swift Artwork/DrawLandscape.swift`.
+1. Press **⌘N**, give your note a title, and press **Return**. If you skip the title, Folio uses the first line in the notes list.
+2. Type a few ideas or press **⇧⌘L** to start a checklist. Click a checkbox to tick it off. Press Return on an empty item to finish the list.
+3. Choose **Draw** to sketch in the same note. Choose **Text** to return to your writing. Folio saves both together.
+
+The welcome note and three starter templates are editable. Duplicate the weekly plan, project ideas, or meeting notes template to reuse it.
+
+![Folio in Text mode showing folders, a pinned welcome note, a checklist, and keyboard shortcuts](docs/images/notes.png)
+
+### Organize and find notes
+
+- **Folders** — Drag a note onto a folder. Deleting a folder keeps its notes in All Notes.
+- **Pins and favorites** — Pin a note to keep it at the top, or star it to find it in Favorites.
+- **Search** — Press **⌘F** to search titles and typed text in the current collection. Select **All Notes** to search across folders. Handwriting is not indexed.
+- **Trash** — Select a deleted note and choose **Restore** to bring it back.
+- **Focus mode** — Press **⇧⌘F** to hide both sidebars. Use the half-filled circle next to Folio to choose light, dark, or system appearance.
+
+## Handwriting and drawing
+
+Use a graphics tablet, trackpad, or mouse. The pen responds to pressure when your tablet driver sends pressure data to macOS. Pick a color and click the dot beside it to adjust thickness.
+
+| Tool | What you can do |
+| --- | --- |
+| Pen, highlighter, and eraser | Write and annotate over pictures. Erasing ink leaves the underlying picture intact. |
+| Paper and pages | Choose blank, lined, dotted, or grid paper from the page menu. Use the **+** page button below the canvas to add a page. |
+| Photos and stickers | Paste an image, drag one in from Finder, or choose from 16 stickers. Folio embeds images so you can move the originals. |
+| Shapes | Click to place a shape or drag to size it. Hold **Shift** while drawing a line or arrow to make it horizontal or vertical. |
+| Selection arrow | Move, resize, duplicate, or layer objects. Drag either end of an arrow to change its direction. |
+
+**Auto Shapes** can turn a single, nearly closed pen stroke into a circle, ellipse, rectangle, square, triangle, or diamond. Choose **Keep Sketch** to recover your original stroke, or switch off the wand when writing by hand.
+
+In **Text**, pictures, stickers, and shapes sit inline with the writing. In **Draw**, you can position them freely. Folio scales large photos down to 1,800 pixels on the longest side, so keep your originals if you need full resolution.
+
+## Export and back up
+
+Use the **File** menu to share a note. For a note with both text and drawings, export each part separately.
+
+| Menu item | Output | Includes |
+| --- | --- | --- |
+| Export as Plain Text | `.txt` | Title and typed text |
+| Export as Rich Text | `.rtf` or `.rtfd` | Formatted text, with inline images, shapes, and stickers preserved in RTFD |
+| Export Drawings as PDF | `.pdf` | All drawing pages, including ink, paper, images, shapes, and stickers |
+
+Folio keeps your library in `~/Library/Application Support/Folio/`. The current file is `Library.json`. The previous saved version is `Library.backup.json`. Folio can recover from that copy if the current file is missing or damaged.
+
+Folio has no account requirement, cloud sync, or app-level encryption. To make an independent backup, quit Folio, press **⇧⌘G** in Finder, enter the folder path above, and copy the entire folder to your backup location.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| ⌘N / ⇧⌘N | Create a note / folder |
+| ⌘F | Search the current collection |
+| ⇧⌘K | Switch between Text and Draw |
+| ⇧⌘F | Toggle focus mode |
+| ⌘B / ⌘I / ⌘U | Bold / italic / underline |
+| ⇧⌘X | Strikethrough |
+| ⌘0 / ⌘1 / ⌘2 | Body / heading / subheading |
+| ⇧⌘L | Checklist |
+| ⌘D | Duplicate the note |
+| ⇧⌘P / ⇧⌘D | Toggle pin / favorite |
+| ⌘Delete | Move to Trash or restore from Trash |
+| ⇧⌘E | Export rich text |
+
+## Development
+
+Folio uses SwiftUI, AppKit, and Core Graphics. The Swift package has no third-party dependencies. Run the test suite from the project root.
+
+```sh
+./scripts/swiftpm test
+```
+
+- [Sources/Folio](Sources/Folio) contains the Mac interface, rich-text editor, drawing canvas, and exporters.
+- [Sources/FolioCore](Sources/FolioCore) contains the note and page models, search, storage, and shape recognition.
+- [Tests/FolioCoreTests](Tests/FolioCoreTests) covers persistence, recovery, search, drawing, and page objects.
+- [Artwork](Artwork) contains the scripts for the app icon and sidebar landscape. Regenerate them with `swift Artwork/DrawIcon.swift` and `swift Artwork/DrawLandscape.swift`.
+
+Found a bug? [Open an issue](https://github.com/awsRazin/Folio/issues/new) with your macOS version, steps to reproduce it, and what you expected. Use sample notes in any screenshots.
