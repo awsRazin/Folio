@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// The paper uses fixed coordinates, independent of window size, zoom and display scale.
@@ -34,6 +35,10 @@ public struct InkStroke: Equatable, Codable, Sendable {
     public let color: Int
     public let width: CGFloat
 
+    /// Cuts that travel with this stroke. Older pages only have page-wide
+    /// erasers in their drawing order, so this field is absent until needed.
+    public private(set) var eraserMasks: [InkStroke]?
+
     // Five bytes per sample keep handwriting small and quick to autosave. Coordinates
     // are signed sixteenths of a point so that strokes can cross the page boundary.
     private var samples = Data()
@@ -62,5 +67,51 @@ public struct InkStroke: Equatable, Codable, Sendable {
         let point = CGPoint(x: coordinate(i), y: coordinate(i + 2))
         let pressure = CGFloat(samples[i + 4]) / 255
         return (point, tool == .pen ? width * (0.24 + 0.76 * pressure) : width)
+    }
+
+    /// Translate the packed samples without converting pressure to width and back.
+    func translated(by offset: CGPoint, masks: [InkStroke] = []) -> InkStroke {
+        var copy = self
+        let dx = Int((offset.x * 16).rounded()), dy = Int((offset.y * 16).rounded())
+        copy.samples.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            for i in stride(from: 0, to: count * 5, by: 5) {
+                for j in [i, i + 2] {
+                    let value = Int16(bytes[j]) | Int16(bytes[j + 1]) << 8
+                    let moved = Int16(clamping: Int(value) + (j == i ? dx : dy))
+                    bytes[j] = UInt8(truncatingIfNeeded: moved)
+                    bytes[j + 1] = UInt8(truncatingIfNeeded: moved >> 8)
+                }
+            }
+        }
+        if eraserMasks != nil || !masks.isEmpty {
+            copy.eraserMasks = ((eraserMasks ?? []) + masks).map { $0.translated(by: offset) }
+        }
+        return copy
+    }
+
+    /// The canvas, PDF and selection tests use the same rounded curves, grouped
+    /// into runs of similar pressure. Single-sample dots are drawn separately.
+    public var runs: [(path: CGPath, width: CGFloat)] {
+        guard count > 1 else { return [] }
+        var previous = self[0]
+        var cursor = previous.location
+        var path = CGMutablePath()
+        path.move(to: cursor)
+        var result: [(path: CGPath, width: CGFloat)] = [(path, previous.width)]
+        for i in 1..<count {
+            let current = self[i]
+            let midpoint = CGPoint(x: (previous.location.x + current.location.x) / 2,
+                                   y: (previous.location.y + current.location.y) / 2)
+            if let last = result.last, abs(previous.width - last.width) > 0.15 {
+                path = CGMutablePath()
+                path.move(to: cursor)
+                result.append((path, previous.width))
+            }
+            path.addQuadCurve(to: midpoint, control: previous.location)
+            previous = current
+            cursor = midpoint
+        }
+        path.addLine(to: previous.location)
+        return result
     }
 }

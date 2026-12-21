@@ -13,6 +13,7 @@ extension PageShape {
         case .line: return "line.diagonal"
         case .arrow: return "arrow.up.right"
         case .star: return "star"
+        case .sine: return "waveform.path"
         }
     }
 
@@ -20,6 +21,7 @@ extension PageShape {
         switch self {
         case .ellipse, .rectangle: return CGSize(width: 238, height: 142)
         case .line, .arrow: return CGSize(width: 194, height: 0)
+        case .sine: return CGSize(width: 288, height: 100)
         default: return CGSize(width: 164, height: 164)
         }
     }
@@ -27,7 +29,24 @@ extension PageShape {
     func path(in object: PageObject) -> CGPath {
         let r = object.frame
         let path = CGMutablePath()
+        if let vertices = object.vertices, vertices.count >= 3 {
+            for (index, vertex) in vertices.enumerated() {
+                let point = CGPoint(x: r.minX + vertex.x * r.width, y: r.minY + vertex.y * r.height)
+                if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            path.closeSubpath()
+            return path
+        }
         switch self {
+        case .sine:
+            let cycles = max(0.1, min(32, object.waveCycles ?? 1.5))
+            let samples = Int(ceil(cycles * 96))
+            for i in 0...samples {
+                let t = Double(i) / Double(samples)
+                let wave = sin(2 * Double.pi * cycles * t + (object.wavePhase ?? .pi))
+                let point = CGPoint(x: r.minX + r.width * t, y: r.midY + wave * r.height / 2)
+                if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
         case .circle, .ellipse: path.addEllipse(in: r)
         case .square, .rectangle: path.addRect(r)
         case .triangle, .diamond:
@@ -74,13 +93,16 @@ extension PageObject {
         switch content {
         case .sticker(let value): return FolioSticker(rawValue: value)?.name ?? "Sticker"
         case .image: return "Image"
-        case .shape(let shape): return shape.rawValue.capitalized
+        case .shape(let shape): return shape.displayName
+        case .text: return "Text"
         }
     }
 
     func contains(_ point: CGPoint, slop: CGFloat) -> Bool {
-        guard let shape, shape.isLine else { return frame.insetBy(dx: -slop, dy: -slop).contains(point) }
-        return shape.path(in: self).copy(strokingWithWidth: width + slop * 2,
+        guard let shape else { return frame.insetBy(dx: -slop, dy: -slop).contains(point) }
+        let path = shape.path(in: self)
+        return (shape.canFill && path.contains(point)) ||
+            path.copy(strokingWithWidth: width + slop * 2,
                                          lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point)
     }
 }
@@ -97,6 +119,8 @@ final class PageRenderer {
         defer { context.restoreGState() }
         let rect = object.frame
         switch object.content {
+        case .text:
+            CanvasText.paint(object, in: context)
         case .image(let data):
             let key = object.id as NSUUID
             let image: CGImage
@@ -122,7 +146,7 @@ final class PageRenderer {
             context.setLineCap(.round)
             context.setLineJoin(.round)
             context.addPath(shape.path(in: object))
-            context.drawPath(using: object.filled && !shape.isLine ? .fillStroke : .stroke)
+            context.drawPath(using: object.filled && shape.canFill ? .fillStroke : .stroke)
         }
     }
 }

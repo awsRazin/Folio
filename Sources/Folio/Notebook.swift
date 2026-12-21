@@ -155,8 +155,10 @@ final class Notebook: ObservableObject {
 
     func changeDrawing(_ pages: [InkPage], id: UUID) {
         guard let note = library.notes.first(where: { $0.id == id }), note.trashedAt == nil else { return }
+        let next = pages.isEmpty ? nil : pages
+        guard next != note.drawingPages else { return }
         update(id) { note in
-            note.drawingPages = pages.isEmpty ? nil : pages
+            note.drawingPages = next
             note.modifiedAt = Date()
         }
     }
@@ -180,6 +182,7 @@ final class Notebook: ObservableObject {
     }
 
     func trash(_ id: UUID) {
+        CanvasTextEditor.finishActive()
         let next = results.firstIndex { $0.id == id } ?? 0
         update(id) { $0.trashedAt = Date() }
         reconcileSelection(preferredIndex: next)
@@ -228,7 +231,9 @@ final class Notebook: ObservableObject {
         reconcileSelection()
     }
 
-    func export(_ note: FolioNote, as type: UTType) {
+    func export(_ source: FolioNote, as type: UTType) {
+        CanvasTextEditor.finishActive()
+        let note = library.notes.first(where: { $0.id == source.id }) ?? source
         let format: UTType = type == .rtf && EditorController.hasImages(note) ? .rtfd : type
         let panel = NSSavePanel()
         panel.allowedContentTypes = [format]

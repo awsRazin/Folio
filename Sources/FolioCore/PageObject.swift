@@ -2,9 +2,11 @@ import CoreGraphics
 import Foundation
 
 public enum PageShape: String, Codable, CaseIterable, Sendable {
-    case circle, ellipse, square, rectangle, triangle, diamond, line, arrow, star
+    case circle, ellipse, square, rectangle, triangle, diamond, line, arrow, star, sine
 
     public var isLine: Bool { self == .line || self == .arrow }
+    public var canFill: Bool { !isLine && self != .sine }
+    public var displayName: String { self == .sine ? "Sine wave" : rawValue.capitalized }
     public var isRegular: Bool { self == .square || self == .circle }
 }
 
@@ -15,15 +17,23 @@ public struct PageObject: Identifiable, Codable, Equatable, Sendable {
         case image(Data)
         case sticker(String)
         case shape(PageShape)
+        case text(String)
     }
     public var id: UUID
-    public let content: Content
+    public var content: Content
     public var frame: CGRect
     public var color: Int
     public var width: CGFloat
     public var filled: Bool
     public var flipX: Bool
     public var flipY: Bool
+
+    /// Optional style and local coordinates keep earlier page layouts readable.
+    public var vertices: [CGPoint]?
+    public var waveCycles: Double?
+    public var wavePhase: Double?
+    public var fontSize: CGFloat?
+    public var bold: Bool?
 
     public init(_ content: Content, frame: CGRect, color: Int = 0x24282E,
                 width: CGFloat = 3.5, filled: Bool = false,
@@ -43,7 +53,12 @@ public struct PageObject: Identifiable, Codable, Equatable, Sendable {
         return nil
     }
 
-    public var locksAspect: Bool { shape?.isRegular ?? true }
+    public var text: String? {
+        if case .text(let value) = content { return value }
+        return nil
+    }
+
+    public var locksAspect: Bool { text == nil && (shape?.isRegular ?? true) }
 
     public mutating func move(to origin: CGPoint) {
         frame.origin = CGPoint(x: max(0, min(origin.x, InkPage.size.width - frame.width)),

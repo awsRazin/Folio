@@ -24,7 +24,8 @@ public enum NoteOrder: String, CaseIterable {
         let matches = library.notes.filter { note in
             filter.contains(note) && words.allSatisfy {
                 note.title.localizedStandardContains(String($0)) ||
-                note.body.localizedStandardContains(String($0))
+                note.body.localizedStandardContains(String($0)) ||
+                note.hasDrawingText(matching: String($0))
             }
         }
         return matches.sorted { lhs, rhs in
@@ -40,6 +41,12 @@ public enum NoteOrder: String, CaseIterable {
 }
 
 extension FolioNote {
+    fileprivate func hasDrawingText(matching query: String) -> Bool {
+        drawingPages?.contains { page in
+            page.objects.contains { item in item.text?.localizedStandardContains(query) == true }
+        } ?? false
+    }
+
     public var displayTitle: String {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { return name }

@@ -170,23 +170,23 @@ struct ShapePicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Shapes").font(.headline).foregroundStyle(Color.ink).padding(.leading, 4)
-            LazyVGrid(columns: Array(repeating: GridItem(.fixed(82), spacing: 6), count: 3), spacing: 5) {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(74), spacing: 4), count: 5), spacing: 5) {
                 ForEach(PageShape.allCases, id: \.self) { shape in
                     Button { onPick(shape) } label: {
                         VStack(spacing: 6) {
                             Image(systemName: shape.symbol).font(.system(size: 21))
                                 .foregroundStyle(Color.clay).frame(height: 24)
-                            Text(shape.rawValue.capitalized).font(.system(size: 11.5))
+                            Text(shape.displayName).font(.system(size: 11.5))
                                 .foregroundStyle(Color.ink)
                         }
-                        .frame(width: 82, height: 62)
+                        .frame(width: 74, height: 62)
                         .modifier(HoverSurface(radius: 10))
                     }
-                    .buttonStyle(.plain).accessibilityLabel(shape.rawValue.capitalized)
+                    .buttonStyle(.plain).accessibilityLabel(shape.displayName)
                 }
             }
         }
-        .padding(16).frame(width: 290)
+        .padding(16).frame(width: 418)
         .background(Color.column)
     }
 }

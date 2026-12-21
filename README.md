@@ -48,7 +48,7 @@ The welcome note and three starter templates are editable. Duplicate the weekly 
 
 - **Folders** — Drag a note onto a folder. Deleting a folder keeps its notes in All Notes.
 - **Pins and favorites** — Pin a note to keep it at the top, or star it to find it in Favorites.
-- **Search** — Press **⌘F** to search titles and typed text in the current collection. Select **All Notes** to search across folders. Handwriting is not indexed.
+- **Search** — Press **⌘F** to search titles, typed notes, and drawing text boxes in the current collection. Select **All Notes** to search across folders. Handwriting is not indexed.
 - **Trash** — Select a deleted note and choose **Restore** to bring it back.
 - **Focus mode** — Press **⇧⌘F** to hide both sidebars. Use the half-filled circle next to Folio to choose light, dark, or system appearance.
 
@@ -62,9 +62,13 @@ Use a graphics tablet, trackpad, or mouse. The pen responds to pressure when you
 | Paper and pages | Choose blank, lined, dotted, or grid paper from the page menu. Use the **+** page button below the canvas to add a page. |
 | Photos and stickers | Paste an image, drag one in from Finder, or choose from 16 stickers. Folio embeds images so you can move the originals. |
 | Shapes | Click to place a shape or drag to size it. Hold **Shift** while drawing a line or arrow to make it horizontal or vertical. |
-| Selection arrow | Move, resize, duplicate, or layer objects. Drag either end of an arrow to change its direction. |
+| Select (V) | Click a stroke or object, or drag a box around several. Shift-click to add or remove items. Drag the selection to move it, or use the arrow keys to nudge it. |
+| Text box (T) | Click on the drawing and type. Choose a color, size, and bold weight. Return adds another line. Press **⌘Return** to finish or **Esc** to cancel. Double-click a box with Select to edit it again. |
+| Laser (L) | Point at the page or drag to leave a fading trail. Pick a color and a short, medium, or long trail. Press **L** or **Esc** to return to the previous tool. The pointer stays out of saved drawings and exports. |
 
-**Auto Shapes** can turn a single, nearly closed pen stroke into a circle, ellipse, rectangle, square, triangle, or diamond. Choose **Keep Sketch** to recover your original stroke, or switch off the wand when writing by hand.
+**Auto Shapes** works on a single pen stroke. Draw a straight line, circle, ellipse, square, rectangle, triangle, diamond, or sine wave. For a wave, draw at least one full cycle across the page in either direction. To set an exact number of cycles, select the wave and use **Cycles**. Choose **Keep Sketch** to recover the original stroke, or switch off the wand when writing by hand.
+
+**Selecting a group** works with handwriting, highlighter marks, images, stickers, shapes, and text boxes together. Enclose entire strokes and objects. Hold **Option** while dragging to start a selection box over an image. Use **⌘A** to select the whole page. Duplicate or delete a selection with the toolbar. Select a single object to resize it with the corner handles, or drag either end of an arrow to change its direction.
 
 In **Text**, pictures, stickers, and shapes sit inline with the writing. In **Draw**, you can position them freely. Folio scales large photos down to 1,800 pixels on the longest side, so keep your originals if you need full resolution.
 
@@ -76,7 +80,7 @@ Use the **File** menu to share a note. For a note with both text and drawings, e
 | --- | --- | --- |
 | Export as Plain Text | `.txt` | Title and typed text |
 | Export as Rich Text | `.rtf` or `.rtfd` | Formatted text, with inline images, shapes, and stickers preserved in RTFD |
-| Export Drawings as PDF | `.pdf` | All drawing pages, including ink, paper, images, shapes, and stickers |
+| Export Drawings as PDF | `.pdf` | All drawing pages, including ink, paper, text boxes, images, shapes, and stickers |
 
 Folio keeps your library in `~/Library/Application Support/Folio/`. The current file is `Library.json`. The previous saved version is `Library.backup.json`. Folio can recover from that copy if the current file is missing or damaged.
 
@@ -89,6 +93,9 @@ Folio has no account requirement, cloud sync, or app-level encryption. To make a
 | ⌘N / ⇧⌘N | Create a note / folder |
 | ⌘F | Search the current collection |
 | ⇧⌘K | Switch between Text and Draw |
+| V / T / L | Select, add text, or toggle the laser while the drawing canvas has focus |
+| Shift + arrow key | Move a selection by ten paper points |
+| ⌘Return / Esc | Finish or cancel a drawing text edit |
 | ⇧⌘F | Toggle focus mode |
 | ⌘B / ⌘I / ⌘U | Bold / italic / underline |
 | ⇧⌘X | Strikethrough |

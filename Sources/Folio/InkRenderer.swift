@@ -14,30 +14,14 @@ extension InkStroke {
 struct InkPath {
     let stroke: InkStroke
     private(set) var bounds = CGRect.null
-    private var runs: [(path: CGMutablePath, width: CGFloat)] = []
+    private let runs: [(path: CGPath, width: CGFloat)]
+    private let masks: [InkPath]
 
     init(_ stroke: InkStroke) {
         self.stroke = stroke
-        guard stroke.count > 0 else { return }
-        var previous = stroke[0]
-        var cursor = previous.location
-        var path = CGMutablePath()
-        path.move(to: cursor)
-        runs.append((path, previous.width))
-        for i in 1..<stroke.count {
-            let current = stroke[i]
-            let midpoint = CGPoint(x: (previous.location.x + current.location.x) / 2,
-                                   y: (previous.location.y + current.location.y) / 2)
-            if let last = runs.last, abs(previous.width - last.width) > 0.15 {
-                path = CGMutablePath()
-                path.move(to: cursor)
-                runs.append((path, previous.width))
-            }
-            path.addQuadCurve(to: midpoint, control: previous.location)
-            previous = current
-            cursor = midpoint
-        }
-        path.addLine(to: previous.location)
+        runs = stroke.runs
+        masks = stroke.eraserMasks?.map(InkPath.init) ?? []
+        if stroke.count == 1 { bounds = CGRect(origin: stroke[0].location, size: .zero) }
         for run in runs { bounds = bounds.union(run.path.boundingBox) }
         bounds = bounds.insetBy(dx: -stroke.width, dy: -stroke.width)
     }
@@ -48,6 +32,15 @@ struct InkPath {
         defer { context.restoreGState() }
         if stroke.tool == .eraser { context.setBlendMode(.clear) }
         if stroke.tool == .highlighter { context.setBlendMode(.multiply) }
+        // Once a stroke has been moved, cuts from its original location only
+        // erase its own layer, leaving the ink at the destination intact.
+        if !masks.isEmpty { context.beginTransparencyLayer(in: bounds, auxiliaryInfo: nil) }
+        defer {
+            if !masks.isEmpty {
+                for mask in masks { mask.paint(in: context) }
+                context.endTransparencyLayer()
+            }
+        }
         if stroke.count == 1 {
             let dot = stroke[0]
             let r = dot.width / 2

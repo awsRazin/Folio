@@ -1,145 +1,6 @@
 import SwiftUI
 import FolioCore
 
-enum DrawingMode: Equatable {
-    case ink, select, shape(PageShape)
-}
-
-/// One history per open drawing. Stroke data is shared until a page is edited.
-@MainActor final class DrawingSession: ObservableObject {
-    private let save: ([InkPage]) -> Void
-    let history = UndoManager()
-    @Published private(set) var pages: [InkPage]
-    @Published private(set) var index = 0
-    var page: InkPage { pages[index] }
-    @Published var mode = DrawingMode.ink
-    @Published var selectedID: UUID?
-    @Published var correction: (id: UUID, stroke: InkStroke)?
-    weak var canvas: InkView?
-    var selected: PageObject? { page.objects.first { $0.id == selectedID } }
-
-    init(pages: [InkPage], save: @escaping ([InkPage]) -> Void) {
-        self.pages = pages.isEmpty ? [InkPage()] : pages
-        self.save = save
-        history.levelsOfUndo = 80
-    }
-
-    func go(_ step: Int) {
-        if pages.indices.contains(index + step) {
-            selectedID = nil
-            correction = nil
-            index += step
-        }
-    }
-
-    func edit(_ change: (inout InkPage) -> Void) {
-        var next = pages
-        change(&next[index])
-        guard next[index] != page else { return }
-        replace(next, at: index)
-    }
-
-    func choose(_ mode: DrawingMode) {
-        selectedID = nil
-        correction = nil
-        self.mode = mode
-        canvas?.takeFocus()
-    }
-
-    func commit(_ stroke: InkStroke, autoShape: Bool) {
-        if autoShape, stroke.tool == .pen, let match = ShapeRecognition.recognize(stroke) {
-            let item = PageObject(.shape(match.shape), frame: match.frame, color: stroke.color, width: stroke.width)
-            edit { $0.objects.append(item) }
-            correction = (item.id, stroke)
-        } else {
-            edit { $0.strokes.append(stroke) }
-        }
-    }
-
-    func keepSketch() {
-        guard let correction, page.objects.contains(where: { $0.id == correction.id }) else { return }
-        edit {
-            $0.objects.removeAll { $0.id == correction.id }
-            $0.strokes.append(correction.stroke)
-        }
-    }
-
-    func insert(_ object: PageObject) {
-        edit { $0.objects.append(object) }
-        mode = .select
-        selectedID = object.id
-        canvas?.takeFocus()
-    }
-
-    func insert(_ content: PageObject.Content, size: CGSize, at point: CGPoint? = nil) {
-        let center = point ?? canvas?.visibleCenter ?? CGPoint(x: 432, y: 320)
-        var item = PageObject(content, frame: CGRect(origin: .zero, size: size))
-        item.move(to: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2))
-        insert(item)
-    }
-
-    func insertImage(_ image: NSImage, at point: CGPoint? = nil) {
-        guard let data = FolioImage.encoded(image) else { NSSound.beep(); return }
-        let factor = min(1, 440 / image.size.width, 460 / image.size.height)
-        insert(.image(data), size: CGSize(width: image.size.width * factor,
-                                         height: image.size.height * factor), at: point)
-    }
-
-    func changeSelection(_ update: (inout PageObject) -> Void) {
-        guard let i = page.objects.firstIndex(where: { $0.id == selectedID }) else { return }
-        edit { update(&$0.objects[i]) }
-    }
-
-    func duplicateSelection() {
-        guard var copy = selected else { return }
-        copy.id = UUID()
-        let frame = copy.frame
-        copy.move(to: CGPoint(x: frame.minX + (frame.maxX + 28 > InkPage.size.width ? -28 : 28),
-                              y: frame.minY + (frame.maxY + 28 > InkPage.size.height ? -28 : 28)))
-        insert(copy)
-    }
-
-    func deleteSelection() {
-        guard let id = selectedID else { return }
-        edit { $0.objects.removeAll { $0.id == id } }
-    }
-
-    func arrange(front: Bool) {
-        guard let id = selectedID, let i = page.objects.firstIndex(where: { $0.id == id }) else { return }
-        edit {
-            let item = $0.objects.remove(at: i)
-            $0.objects.insert(item, at: front ? $0.objects.count : 0)
-        }
-    }
-
-    func addPage() {
-        replace(pages + [InkPage(paper: page.paper)], at: pages.count)
-    }
-
-    func deletePage() {
-        var next = pages
-        next.remove(at: index)
-        if next.isEmpty { next.append(InkPage()) }
-        replace(next, at: min(index, next.count - 1))
-    }
-
-    private func replace(_ next: [InkPage], at position: Int) {
-        let previous = pages
-        let previousIndex = index
-        history.registerUndo(withTarget: self) { session in
-            session.replace(previous, at: previousIndex)
-        }
-        correction = nil
-        if !next[position].objects.contains(where: { $0.id == selectedID }) { selectedID = nil }
-        // Keep the current index valid while publishing a shorter array.
-        if index >= next.count { index = position }
-        pages = next
-        index = position
-        let empty = next.count == 1 && next[0].strokes.isEmpty && next[0].objects.isEmpty && next[0].paper == .lined
-        save(empty ? [] : next)
-    }
-}
-
 struct DrawingDesk: View {
     @EnvironmentObject private var book: Notebook
     @StateObject private var session: DrawingSession
@@ -151,6 +12,8 @@ struct DrawingDesk: View {
     @AppStorage("ink.eraserWidth") private var eraserWidth = 30.0
     @State private var zoom = 1.0
     @AppStorage("ink.autoShape") private var autoShape = true
+    @AppStorage("ink.laserColor") private var laserColor = 0xF32440
+    @AppStorage("ink.laserDuration") private var laserDuration = 1.2
     @State private var showShapes = false
     @State private var showStickers = false
     @State private var filled = false
@@ -165,6 +28,10 @@ struct DrawingDesk: View {
 
     private var readOnly: Bool { note.trashedAt != nil }
     private var color: Binding<Int> {
+        if session.mode == .laser { return $laserColor }
+        if session.mode == .text || session.selected?.text != nil {
+            return Binding(get: { session.selected?.color ?? session.textColor }, set: { session.updateTextStyle(color: $0) })
+        }
         if session.selected?.shape != nil {
             return Binding(get: { session.selected?.color ?? pen }, set: { rgb in
                 session.changeSelection { $0.color = rgb }
@@ -200,7 +67,8 @@ struct DrawingDesk: View {
             GeometryReader { geometry in
                 let width = max(1, geometry.size.width - 32) * zoom
                 ScrollView([.vertical, .horizontal]) {
-                    InkCanvas(session: session, brush: brush, readOnly: readOnly, autoShape: autoShape, filled: filled)
+                    InkCanvas(session: session, brush: brush, readOnly: readOnly, autoShape: autoShape, filled: filled,
+                              laserColor: laserColor, laserDuration: laserDuration)
                     .frame(width: width, height: width * InkPage.size.height / InkPage.size.width)
                     .shadow(color: .black.opacity(0.13), radius: 3, y: 1)
                     .padding(16)
@@ -219,65 +87,79 @@ struct DrawingDesk: View {
 
     private var tools: some View {
         VStack(spacing: 3) {
-            HStack(spacing: 2) {
-                ToolButton("cursorarrow", "Select, Move and Resize", selected: session.mode == .select) {
-                    session.choose(.select)
-                }
-                inkTool("pencil.tip", "Pen", .pen)
-                inkTool("highlighter", "Highlighter", .highlighter)
-                inkTool("eraser", "Eraser", .eraser)
-                split
-                ToolButton("photo", "Insert Image…") {
-                    FolioImage.choose { session.insertImage($0) } error: { book.notice = $0 }
-                }
-                ToolButton("face.smiling", "Insert Sticker", selected: showStickers) { showStickers.toggle() }
-                    .popover(isPresented: $showStickers) {
-                        StickerPicker { sticker in
-                            showStickers = false
-                            session.insert(.sticker(sticker.rawValue), size: CGSize(width: 140, height: 140))
-                        }
-                    }
-                ToolButton(currentShape?.symbol ?? "square.on.circle", "Shapes",
-                           selected: showShapes || currentShape != nil) { showShapes.toggle() }
-                    .popover(isPresented: $showShapes) {
-                        ShapePicker { shape in
-                            showShapes = false
-                            tool = .pen
-                            session.choose(.shape(shape))
-                        }
-                    }
-                split
-                Button { autoShape.toggle() } label: {
-                    HStack(spacing: 5) {
-                        Image(systemName: "wand.and.stars").font(.system(size: 14))
-                        ViewThatFits(in: .horizontal) {
-                            Text("Auto Shapes").fixedSize()
-                            Text("Auto").fixedSize()
-                        }
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(autoShape ? Color.clay : Color.quiet)
-                    .padding(.horizontal, 7).frame(height: 29)
-                    .modifier(HoverSurface(fill: autoShape ? .softClay : .clear))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Auto Shapes")
-                .accessibilityValue(autoShape ? "On" : "Off")
-                .help("Auto Shapes is " + (autoShape ? "on" : "off") + ". Draw a closed shape with the pen to straighten it.")
-                Spacer(minLength: 1)
-                ToolButton("arrow.uturn.backward", "Undo (⌘Z)") { session.history.undo() }
-                    .disabled(!session.history.canUndo)
-                ToolButton("arrow.uturn.forward", "Redo (⇧⌘Z)") { session.history.redo() }
-                    .disabled(!session.history.canRedo)
-                pageOptions
-            }
-            Rule()
-            HStack(spacing: 5) {
-                contextTools
+            GeometryReader { area in
+                toolRow(width: area.size.width)
             }.frame(height: 29)
+            Rule()
+            HStack(spacing: 5) { contextTools }.frame(height: 29)
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .background(Color(0xF6F4EF, 0x302F2D), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func toolRow(width: CGFloat) -> some View {
+        HStack(spacing: width >= 452 ? 2 : 0) {
+            ToolButton("cursorarrow", "Select, Move and Resize (V)", selected: session.mode == .select) {
+                session.choose(.select)
+            }
+            inkTool("pencil.tip", "Pen", .pen)
+            inkTool("highlighter", "Highlighter", .highlighter)
+            inkTool("eraser", "Eraser", .eraser)
+            split
+            namedTool("textformat", "Text", visible: width >= 560,
+                      selected: session.mode == .text, help: "Add a Text Box (T)") {
+                session.choose(.text)
+            }
+            ToolButton("photo", "Insert Image…") {
+                FolioImage.choose { session.insertImage($0) } error: { book.notice = $0 }
+            }
+            ToolButton("face.smiling", "Insert Sticker", selected: showStickers) { showStickers.toggle() }
+                .popover(isPresented: $showStickers) {
+                    StickerPicker { sticker in
+                        showStickers = false
+                        session.insert(.sticker(sticker.rawValue), size: CGSize(width: 140, height: 140))
+                    }
+                }
+            ToolButton(currentShape?.symbol ?? "square.on.circle", "Shapes",
+                       selected: showShapes || currentShape != nil) { showShapes.toggle() }
+                .popover(isPresented: $showShapes) {
+                    ShapePicker { shape in
+                        showShapes = false
+                        tool = .pen
+                        session.choose(.shape(shape))
+                    }
+                }
+            split
+            namedTool("wand.and.stars", width >= 600 ? "Auto Shapes" : "Auto", visible: width >= 495,
+                      selected: autoShape, help: "Auto Shapes · Straighten pen strokes and smooth sine waves") {
+                autoShape.toggle()
+            }
+            .accessibilityLabel("Auto Shapes")
+            .accessibilityValue(autoShape ? "On" : "Off")
+            namedTool("dot.scope", "Laser", visible: width >= 460,
+                      selected: session.mode == .laser, help: "Laser Pointer (L)") {
+                session.toggleLaser()
+            }
+            Spacer(minLength: 1)
+            ToolButton("arrow.uturn.backward", "Undo (⌘Z)") { session.history.undo() }
+                .disabled(!session.history.canUndo || session.draft != nil)
+            ToolButton("arrow.uturn.forward", "Redo (⇧⌘Z)") { session.history.redo() }
+                .disabled(!session.history.canRedo || session.draft != nil)
+            pageOptions
+        }
+    }
+
+    private func namedTool(_ icon: String, _ label: String, visible: Bool, selected: Bool, help: String,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 14, weight: .medium))
+                if visible { Text(label).font(.system(size: 12, weight: .medium)).fixedSize() }
+            }
+            .foregroundStyle(selected ? Color.clay : Color.quiet)
+            .padding(.horizontal, visible ? 7 : 0).frame(minWidth: 30, minHeight: 29)
+            .modifier(HoverSurface(fill: selected ? .softClay : .clear))
+        }.buttonStyle(.plain).accessibilityLabel(help).help(help)
     }
 
     private var split: some View {
@@ -299,6 +181,7 @@ struct DrawingDesk: View {
     private var pageOptions: some View {
         Menu {
             Picker("Paper", selection: Binding(get: { session.page.paper }, set: { paper in
+                session.canvas?.finishText()
                 session.edit { $0.paper = paper }
             })) {
                 ForEach(InkPage.Paper.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -321,42 +204,99 @@ struct DrawingDesk: View {
             Button("Keep Sketch") { session.keepSketch() }.buttonStyle(.plain)
                 .foregroundStyle(Color.clay).fontWeight(.medium)
             ToolButton("xmark", "Accept Shape", size: 11) { session.correction = nil }
-        } else if session.mode == .select {
-            if let selected = session.selected {
-                if let shape = selected.shape {
-                    palette
-                    widthButton
-                    if !shape.isLine {
-                        ToolButton("paintbrush.fill", "Fill Shape", selected: selected.filled) {
-                            session.changeSelection { $0.filled.toggle() }
-                        }
-                    }
-                } else {
-                    Text(selected.name).foregroundStyle(Color.quiet).padding(.leading, 7)
-                }
-                Spacer(minLength: 0)
-                ToolButton("square.3.layers.3d.top.filled", "Bring to Front") { session.arrange(front: true) }
-                ToolButton("square.3.layers.3d.bottom.filled", "Send to Back") { session.arrange(front: false) }
-                ToolButton("plus.square.on.square", "Duplicate Object") { session.duplicateSelection() }
-                ToolButton("trash", "Delete Object") { session.deleteSelection() }
+        } else if session.mode == .laser {
+            palette
+            Picker("Trail", selection: $laserDuration) {
+                Text("Short").tag(0.6)
+                Text("Medium").tag(1.2)
+                Text("Long").tag(2.5)
+            }.frame(width: 115).help("How long the laser trail stays visible")
+            hint("Drag to point. Esc to exit.")
+        } else if session.mode == .text {
+            textTools
+            if session.draft == nil {
+                hint("Click on the page to type.")
             } else {
-                hint("Click an image, sticker or shape to move or resize it.")
+                Spacer(minLength: 0)
+                Button("Cancel") { session.canvas?.cancelText() }.buttonStyle(.plain).help("Cancel (Esc)")
+                Button("Done") { session.canvas?.finishText() }.buttonStyle(.borderedProminent)
+                    .controlSize(.small).help("Finish Text (⌘Return)")
             }
+        } else if session.mode == .select {
+            selectionTools
         } else {
             if tool != .eraser { palette }
             widthButton
             if let shape = currentShape {
-                if !shape.isLine {
+                if shape.canFill {
                     ToolButton("paintbrush.fill", "Fill Shape", selected: filled) { filled.toggle() }
                 }
-                hint("Click or drag to add " + (shape == .ellipse || shape == .arrow ? "an " : "a ") + shape.rawValue + ".")
+                hint("Click or drag to add " + (shape == .ellipse || shape == .arrow ? "an " : "a ") + shape.displayName.lowercased() + ".")
             } else if tool == .pen && autoShape {
-                hint("Draw a closed shape to straighten it.")
+                hint("Draw a shape, line or sine wave in one stroke.")
             } else if tool == .eraser {
                 hint("Erase ink. Use Select to delete objects.")
             } else {
                 Spacer()
             }
+        }
+    }
+
+    @ViewBuilder private var textTools: some View {
+        let size = session.selected?.fontSize ?? session.textSize
+        let bold = session.selected?.bold ?? session.textBold
+        palette
+        Menu {
+            ForEach([12, 16, 20, 24, 28, 32, 36, 42, 48, 56, 64, 72, 96], id: \.self) { points in
+                Button("\(points) pt") { session.updateTextStyle(size: CGFloat(points)) }
+            }
+        } label: {
+            Text("\(Int(size)) pt").monospacedDigit()
+        }.frame(width: 66).accessibilityLabel("Text Size")
+        ToolButton("bold", "Bold Text", selected: bold, size: 13) {
+            session.updateTextStyle(bold: !bold)
+        }
+    }
+
+    @ViewBuilder private var selectionTools: some View {
+        if session.selection.isEmpty {
+            hint("Click or drag around ink and objects. Shift-click to add or remove.")
+        } else {
+            if let item = session.selected {
+                if let shape = item.shape {
+                    palette
+                    widthButton
+                    if shape.canFill {
+                        ToolButton("paintbrush.fill", "Fill Shape", selected: item.filled) {
+                            session.changeSelection { $0.filled.toggle() }
+                        }
+                    }
+                    if shape == .sine {
+                        Menu {
+                            ForEach([0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8], id: \.self) { cycles in
+                                Button(cycles.formatted() + (cycles == 1 ? " cycle" : " cycles")) {
+                                    session.changeSelection { $0.waveCycles = cycles }
+                                }
+                            }
+                        } label: { Text("Cycles") }.frame(width: 77).help("Sine Wave Cycles")
+                    }
+                } else if item.text != nil {
+                    textTools
+                    ToolButton("square.and.pencil", "Edit Text") { session.canvas?.editText(item) }
+                } else {
+                    Text(item.name).foregroundStyle(Color.quiet).padding(.leading, 7)
+                }
+            } else {
+                Text(session.selection.count == 1 ? "Ink stroke" : "\(session.selection.count) selected")
+                    .foregroundStyle(Color.quiet).padding(.leading, 7)
+            }
+            Spacer(minLength: 0)
+            if session.selection.strokes.isEmpty {
+                ToolButton("square.3.layers.3d.top.filled", "Bring to Front") { session.arrange(front: true) }
+                ToolButton("square.3.layers.3d.bottom.filled", "Send to Back") { session.arrange(front: false) }
+            }
+            ToolButton("plus.square.on.square", "Duplicate Selection") { session.duplicateSelection() }
+            ToolButton("trash", "Delete Selection") { session.deleteSelection() }
         }
     }
 
@@ -390,7 +330,8 @@ struct DrawingDesk: View {
     }
 
     private var palette: some View {
-        let colors = tool == .highlighter && session.mode == .ink
+        let colors = session.mode == .laser ? [0xF32440, 0x10BD71, 0x1E77FF, 0xAC3DFE]
+            : tool == .highlighter && session.mode == .ink
             ? [0xFFC521, 0xF35EAA, 0x17CE9B, 0x459CFF]
             : [0x24282E, 0x305BD1, 0xCB3C32, 0x158569]
         return HStack(spacing: 4) {

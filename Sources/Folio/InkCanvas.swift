@@ -7,6 +7,8 @@ struct InkCanvas: NSViewRepresentable {
     let readOnly: Bool
     let autoShape: Bool
     let filled: Bool
+    let laserColor: Int
+    let laserDuration: TimeInterval
 
     func makeNSView(context: Context) -> InkView {
         let view = InkView()
@@ -24,7 +26,9 @@ struct InkCanvas: NSViewRepresentable {
         view.readOnly = readOnly
         view.autoShape = autoShape
         view.filled = filled
-        view.show(session.page, mode: session.mode, selected: session.selectedID)
+        view.laser.rgb = laserColor
+        view.laser.duration = laserDuration
+        view.show(session.page, mode: session.mode, selection: session.selection)
     }
 }
 
@@ -39,14 +43,20 @@ final class InkView: NSView {
     private var live: InkStroke?
     private var flippedStylus = false
     private var mode = DrawingMode.ink
-    private var selected: UUID?
+    private var selection = DrawingSelection()
+    private let editor = CanvasTextEditor()
+    let laser = LaserPointer()
+    private var tracking: NSTrackingArea?
+    private var marquee: CGRect?
+    private var movePreview: (page: InkPage, selection: DrawingSelection, paths: [InkPath], offset: CGPoint)?
     private let renderer = PageRenderer()
     private var drag: Drag?
     private var preview: PageObject?
 
     private enum Drag {
         case create(PageShape, CGPoint)
-        case move(PageObject, CGPoint)
+        case move(DrawingSelection, CGPoint)
+        case marquee(CGPoint, DrawingSelection)
         case resize(PageObject, Int)
     }
 
@@ -71,24 +81,63 @@ final class InkView: NSView {
         }
     }
 
-    override func resetCursorRects() {
-        addCursorRect(visibleRect, cursor: readOnly || mode == .select ? .arrow : .crosshair)
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        editor.updateScale(scale)
     }
 
-    func show(_ next: InkPage, mode: DrawingMode, selected: UUID?) {
-        let changed = mode != self.mode || self.selected != selected
-        if changed || next.id != page?.id {
+    override func resetCursorRects() {
+        let cursor: NSCursor
+        switch mode {
+        case .select: cursor = .arrow
+        case .text: cursor = .iBeam
+        case .laser: cursor = LaserPointer.cursor
+        default: cursor = .crosshair
+        }
+        addCursorRect(visibleRect, cursor: readOnly ? .arrow : cursor)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow,
+                                                         .inVisibleRect, .enabledDuringMouseDrag], owner: self)
+        tracking = area
+        addTrackingArea(area)
+        if mode == .laser, let window {
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            laser.hover(at: visibleRect.contains(point) ? point : nil)
+        }
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        if mode == .laser { laser.hover(at: convert(event.locationInWindow, from: nil)) }
+    }
+
+    override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+    override func mouseExited(with event: NSEvent) { laser.hover(at: nil) }
+
+    func show(_ next: InkPage, mode: DrawingMode, selection: DrawingSelection) {
+        if mode != self.mode || next.id != page?.id {
+            clearGesture()
             self.mode = mode
-            self.selected = selected
+            laser.clear()
+            if mode == .laser && !readOnly {
+                laser.wantsLayer = true
+                laser.frame = bounds
+                laser.autoresizingMask = [.width, .height]
+                if laser.superview == nil { addSubview(laser) }
+            } else {
+                laser.removeFromSuperview()
+            }
             window?.invalidateCursorRects(for: self)
+            updateTrackingAreas()
+        }
+        if self.selection != selection {
+            self.selection = selection
             needsDisplay = true
         }
         guard next != page else { return }
-        if next.id != page?.id {
-            live = nil
-            drag = nil
-            preview = nil
-        }
         if let old = page, old.id == next.id, next.strokes.count == old.strokes.count + 1,
            next.strokes.starts(with: old.strokes), let last = next.strokes.last {
             paths.append(InkPath(last))
@@ -100,24 +149,24 @@ final class InkView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext, let page else { return }
+        guard let context = NSGraphicsContext.current?.cgContext, let page = movePreview?.page ?? page else { return }
         context.saveGState()
         context.clip(to: dirtyRect)
         context.scaleBy(x: scale, y: scale)
         let dirty = context.boundingBoxOfClipPath
         InkRenderer.drawPaper(page.paper, in: context)
-        for item in page.objects {
+        for item in page.objects where item.id != editor.editingID {
             if let preview, item.id == preview.id { renderer.paint(preview, in: context) }
             else { renderer.paint(item, in: context) }
         }
         if case .create = drag, let preview { renderer.paint(preview, in: context) }
         // Only pen strokes live on the erasable layer.
         context.beginTransparencyLayer(auxiliaryInfo: nil)
-        for path in paths where path.bounds.intersects(dirty) { path.paint(in: context) }
+        for path in movePreview?.paths ?? paths where path.bounds.intersects(dirty) { path.paint(in: context) }
         if let live { InkPath(live).paint(in: context) }
         context.endTransparencyLayer()
-        if !readOnly, let item = preview ?? page.objects.first(where: { $0.id == selected }) {
-            paintSelection(item, in: context)
+        if !readOnly {
+            paintSelection(movePreview?.selection ?? selection, on: page, in: context)
         }
         context.restoreGState()
     }
@@ -131,15 +180,42 @@ final class InkView: NSView {
                 CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
     }
 
-    private func paintSelection(_ item: PageObject, in context: CGContext) {
+    private func paintSelection(_ selection: DrawingSelection, on page: InkPage, in context: CGContext) {
+        let item = preview ?? (selection.count == 1 ? page.objects.first { selection.objectIDs.contains($0.id) } : nil)
         let accent = CGColor(srgbRed: 0.82, green: 0.34, blue: 0.16, alpha: 1)
         context.setStrokeColor(accent)
-        if item.shape?.isLine != true {
-            context.setLineDash(phase: 0, lengths: [4/scale, 3/scale])
-            context.setLineWidth(1 / scale)
-            context.stroke(item.frame)
-            context.setLineDash(phase: 0, lengths: [])
+        context.setLineWidth(1.2 / scale)
+        context.setLineDash(phase: 0, lengths: [4 / scale, 3 / scale])
+        if let marquee {
+            context.setFillColor(accent.copy(alpha: 0.09) ?? accent)
+            context.fill(marquee)
+            context.stroke(marquee)
         }
+        if let item {
+            if item.shape?.isLine != true { context.stroke(item.frame) }
+        } else {
+            let box = selection.bounds(in: page)
+            if !box.isNull {
+                context.stroke(box.insetBy(dx: -3 / scale, dy: -3 / scale))
+                if movePreview != nil && selection.count > 100 { return }
+                context.setLineDash(phase: 0, lengths: [])
+                context.setStrokeColor(accent.copy(alpha: 0.25) ?? accent)
+                context.setFillColor(accent.copy(alpha: 0.1) ?? accent)
+                context.setLineWidth(4 / scale)
+                context.setLineJoin(.round)
+                for path in selection.inkOutlines(in: page) {
+                    context.addPath(path)
+                    context.drawPath(using: .fillStroke)
+                }
+                for object in page.objects where selection.objectIDs.contains(object.id) {
+                    context.setLineWidth(2 / scale)
+                    context.stroke(object.frame)
+                }
+            }
+            return
+        }
+        guard let item else { return }
+        context.setLineDash(phase: 0, lengths: [])
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.setLineWidth(1.6 / scale)
         let radius = 4.4 / scale
@@ -148,6 +224,27 @@ final class InkView: NSView {
                                           width: 2 * radius, height: 2 * radius))
             context.drawPath(using: .fillStroke)
         }
+    }
+
+    func finishText() { editor.finish() }
+    func cancelText() { editor.cancel() }
+
+    func updateTextStyle(color: Int, fontSize: CGFloat, bold: Bool) {
+        editor.updateStyle(color: color, fontSize: fontSize, bold: bold)
+    }
+
+    func editText(_ item: PageObject) {
+        guard !readOnly, let session, item.text != nil else { return }
+        editor.finish()
+        session.beginText(item)
+        editor.begin(item, in: self, scale: scale, onCommit: { [weak self, weak session] object in
+            session?.endText(object)
+            self?.needsDisplay = true
+        }, onCancel: { [weak self, weak session] in
+            session?.endText(nil)
+            self?.needsDisplay = true
+        }, onChange: { [weak session] in session?.previewText($0) })
+        needsDisplay = true
     }
 
     private func paperPoint(_ location: NSPoint) -> CGPoint {
@@ -168,24 +265,64 @@ final class InkView: NSView {
         guard !readOnly, let session else { return }
         takeFocus()
         let point = paperPoint(event.locationInWindow)
-        session.correction = nil
+        if session.correction != nil { session.correction = nil }
         switch session.mode {
+        case .laser:
+            laser.start(at: convert(event.locationInWindow, from: nil))
         case .ink:
             live = flippedStylus && event.subtype == .tabletPoint
                 ? InkStroke(tool: .eraser, color: 0, width: 26) : brush
             sample(event)
         case .shape(let shape):
             drag = .create(shape, point)
-        case .select:
-            if let item = session.selected,
-               let index = handles(item).firstIndex(where: { hypot($0.x-point.x, $0.y-point.y) < 10 / scale }) {
-                drag = .resize(item, index)
-            } else if let hit = page?.objects.last(where: { $0.contains(point, slop: 5 / scale) }) {
-                session.selectedID = hit.id
-                drag = .move(hit, point)
+        case .text:
+            if let existing = session.page.objects.last(where: { $0.text != nil && $0.frame.contains(point) }) {
+                editText(existing)
             } else {
-                session.selectedID = nil
+                var item = PageObject(.text(""), frame: CGRect(origin: point, size: CGSize(width: 320, height: 50)),
+                                      color: session.textColor)
+                item.fontSize = session.textSize
+                item.bold = session.textBold
+                editText(CanvasText.fitted(item))
             }
+        case .select:
+            beginSelection(at: point, with: event, in: session)
+        }
+    }
+
+    private func beginSelection(at point: CGPoint, with event: NSEvent, in session: DrawingSession) {
+        let shift = event.modifierFlags.contains(.shift)
+        let forceBox = event.modifierFlags.contains(.option)
+        let current = session.selection
+        if !shift, !forceBox, let item = session.selected,
+           let index = handles(item).firstIndex(where: { hypot($0.x-point.x, $0.y-point.y) < 9 / scale }) {
+            drag = .resize(item, index)
+            return
+        }
+
+        let page = session.page
+        var hit = DrawingSelection()
+        if !forceBox {
+            if let i = DrawingSelection.stroke(at: point, tolerance: 4 / scale, in: page) {
+                hit.strokes.insert(i)
+            } else if let item = page.objects.last(where: { $0.contains(point, slop: 4 / scale) }) {
+                if item.text != nil, event.clickCount == 2 { editText(item); return }
+                hit.objectIDs.insert(item.id)
+            }
+        }
+        if shift && !hit.isEmpty {
+            session.selection.toggle(hit)
+        } else if !forceBox && !shift && (!current.strokes.isDisjoint(with: hit.strokes) ||
+            !current.objectIDs.isDisjoint(with: hit.objectIDs) ||
+            (hit.isEmpty && current.count > 1 && current.bounds(in: page).contains(point))) {
+            drag = .move(current, point)
+        } else if !hit.isEmpty {
+            session.selection = hit
+            drag = .move(hit, point)
+        } else {
+            let base = shift ? current : DrawingSelection()
+            session.selection = base
+            drag = .marquee(point, base)
         }
     }
 
@@ -201,10 +338,17 @@ final class InkView: NSView {
                 else { end.x = start.x }
             }
             preview = .drawn(shape, from: start, to: end, color: brush.color, width: brush.width, filled: filled)
-        case .move(var item, let start):
-            item.move(to: CGPoint(x: item.frame.minX + (point.x - start.x),
-                                  y: item.frame.minY + (point.y - start.y)))
-            preview = item
+        case .marquee(let start, _):
+            marquee = CGRect(x: start.x, y: start.y, width: point.x - start.x, height: point.y - start.y).standardized
+        case .move(let selection, let start):
+            guard var copy = session?.page else { return }
+            let delta = CGPoint(x: point.x - start.x, y: point.y - start.y)
+            if hypot(delta.x, delta.y) * scale < 1.5 { movePreview = nil; needsDisplay = true; return }
+            let moved = selection.move(by: delta, in: &copy)
+            let updated = copy.strokes.enumerated().map { i, stroke in
+                paths.indices.contains(i) && paths[i].stroke == stroke ? paths[i] : InkPath(stroke)
+            }
+            movePreview = (copy, moved, updated, delta)
         case .resize(var item, let handle):
             if let shape = item.shape, shape.isLine {
                 let from = handle == 0 ? point : item.endpoints.0
@@ -215,6 +359,7 @@ final class InkView: NSView {
                 item.id = id
             } else {
                 item.resize(from: handles(item)[(handle + 2) % 4], to: point, proportional: shift)
+                if item.text != nil { item = CanvasText.fitted(item) }
             }
             preview = item
         }
@@ -222,10 +367,12 @@ final class InkView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if mode == .laser { laser.drag(to: convert(event.locationInWindow, from: nil)); return }
         if drag != nil { updateObject(event) } else { sample(event) }
     }
 
     override func mouseUp(with event: NSEvent) {
+        if mode == .laser { laser.end(at: convert(event.locationInWindow, from: nil)); return }
         if live != nil { sample(event) }
         if drag != nil { updateObject(event) }
         finish()
@@ -236,14 +383,26 @@ final class InkView: NSView {
         return super.resignFirstResponder()
     }
 
-    private func finish() {
-        let stroke = live, gesture = drag, result = preview
+    private func clearGesture() {
         live = nil
         drag = nil
         preview = nil
+        marquee = nil
+        movePreview = nil
         needsDisplay = true
+    }
+
+    private func finish() {
+        let stroke = live, gesture = drag, result = preview
+        let box = marquee, offset = movePreview?.offset
+        clearGesture()
         guard !readOnly, let session, session.page.id == page?.id else { return }
         if let stroke, stroke.count > 0 { session.commit(stroke, autoShape: autoShape) }
+        if case .move = gesture, let offset { session.moveSelection(by: offset) }
+        if case .marquee(_, var base) = gesture, let box, box.width > 1, box.height > 1 {
+            base.toggle(.marquee(box, in: session.page))
+            session.selection = base
+        }
         guard let gesture, var item = result else { return }
         if case .create(let shape, let start) = gesture {
             // A single click places a useful default size. A drag sizes the shape directly.
@@ -253,7 +412,7 @@ final class InkView: NSView {
                 item.move(to: CGPoint(x: start.x - item.frame.width / 2, y: start.y - item.frame.height / 2))
             }
             session.insert(item)
-        } else if item.id == session.selectedID {
+        } else if item.id == session.selected?.id {
             session.changeSelection { $0 = item }
         }
     }
@@ -261,14 +420,20 @@ final class InkView: NSView {
     override func keyDown(with event: NSEvent) {
         guard !readOnly, let session else { return super.keyDown(with: event) }
         if event.keyCode == 53 {
-            live = nil
-            drag = nil
-            preview = nil
-            session.choose(.select)
-            needsDisplay = true
+            clearGesture()
+            if session.mode == .laser { session.toggleLaser() }
+            else { session.choose(.select) }
             return
         }
-        guard session.selected != nil else { return super.keyDown(with: event) }
+        if event.modifierFlags.intersection([.control, .option, .command]).isEmpty, !event.isARepeat {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "l": session.toggleLaser(); return
+            case "t": session.choose(.text); return
+            case "v": session.choose(.select); return
+            default: break
+            }
+        }
+        guard !session.selection.isEmpty else { return super.keyDown(with: event) }
         let amount: CGFloat = event.modifierFlags.contains(.shift) ? 10 : 1
         var offset = CGPoint.zero
         switch event.keyCode {
@@ -279,9 +444,13 @@ final class InkView: NSView {
         case 126: offset.y = -amount
         default: return super.keyDown(with: event)
         }
-        session.changeSelection { item in
-            item.move(to: CGPoint(x: item.frame.minX + offset.x, y: item.frame.minY + offset.y))
-        }
+        session.moveSelection(by: offset)
+    }
+
+    override func selectAll(_ sender: Any?) {
+        guard !readOnly, let session else { return }
+        session.choose(.select)
+        session.selection = .marquee(.infinite, in: session.page)
     }
 
     @objc func paste(_ sender: Any?) {

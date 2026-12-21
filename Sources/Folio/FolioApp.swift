@@ -45,6 +45,7 @@ final class FolioDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let book = Self.book
+        CanvasTextEditor.finishActive()
         while !book.flush() {
             let warning = NSAlert()
             warning.alertStyle = .critical
