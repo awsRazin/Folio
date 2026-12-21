@@ -60,17 +60,23 @@ public struct PageObject: Identifiable, Codable, Equatable, Sendable {
 
     public var locksAspect: Bool { text == nil && (shape?.isRegular ?? true) }
 
-    public mutating func move(to origin: CGPoint) {
-        frame.origin = CGPoint(x: max(0, min(origin.x, InkPage.size.width - frame.width)),
-                               y: max(0, min(origin.y, InkPage.size.height - frame.height)))
+    public mutating func move(to origin: CGPoint, pageSize: CGSize = InkPage.size) {
+        // A slide or a narrow PDF can be shorter than an inserted image.
+        if frame.width > pageSize.width || frame.height > pageSize.height {
+            let factor = min(pageSize.width / frame.width, pageSize.height / frame.height)
+            frame.size = CGSize(width: frame.width * factor, height: frame.height * factor)
+        }
+        frame.origin = CGPoint(x: max(0, min(origin.x, pageSize.width - frame.width)),
+                               y: max(0, min(origin.y, pageSize.height - frame.height)))
     }
 
     /// Resize from a fixed opposite corner, keeping the object on its paper.
-    public mutating func resize(from anchor: CGPoint, to point: CGPoint, proportional: Bool = false) {
+    public mutating func resize(from anchor: CGPoint, to point: CGPoint, proportional: Bool = false,
+                                pageSize: CGSize = InkPage.size) {
         let xSign: CGFloat = anchor.x == frame.minX ? 1 : -1
         let ySign: CGFloat = anchor.y == frame.minY ? 1 : -1
-        let limitX = xSign > 0 ? InkPage.size.width - anchor.x : anchor.x
-        let limitY = ySign > 0 ? InkPage.size.height - anchor.y : anchor.y
+        let limitX = xSign > 0 ? pageSize.width - anchor.x : anchor.x
+        let limitY = ySign > 0 ? pageSize.height - anchor.y : anchor.y
         let minimum: CGFloat = shape?.isLine == true ? 0 : 16
         var w = min(limitX, max(minimum, (point.x - anchor.x) * xSign))
         var h = min(limitY, max(minimum, (point.y - anchor.y) * ySign))
@@ -84,12 +90,12 @@ public struct PageObject: Identifiable, Codable, Equatable, Sendable {
     }
 
     public static func drawn(_ shape: PageShape, from start: CGPoint, to end: CGPoint,
-                             color: Int, width: CGFloat, filled: Bool) -> PageObject {
+                             color: Int, width: CGFloat, filled: Bool, pageSize: CGSize = InkPage.size) -> PageObject {
         let dx = end.x - start.x
         let dy = end.y - start.y
         let side = min(max(abs(dx), abs(dy)),
-                       dx < 0 ? start.x : InkPage.size.width - start.x,
-                       dy < 0 ? start.y : InkPage.size.height - start.y)
+                       dx < 0 ? start.x : pageSize.width - start.x,
+                       dy < 0 ? start.y : pageSize.height - start.y)
         let w = shape.isRegular ? (dx < 0 ? -side : side) : dx
         let h = shape.isRegular ? (dy < 0 ? -side : side) : dy
         let box = CGRect(x: start.x, y: start.y, width: w, height: h).standardized

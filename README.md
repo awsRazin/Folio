@@ -5,15 +5,16 @@
 <h1 align="center">Folio</h1>
 
 <p align="center">
-  A native Mac notebook for typed notes, handwriting, and sketches.<br>
+  A native Mac notebook for typed notes, handwriting, sketches, and PDF annotations.<br>
   Works offline and saves everything on your Mac.
 </p>
 
 <p align="center">
-  <a href="INSTALL.md"><strong>Install Folio</strong></a> ·
-  <a href="https://github.com/awsRazin/Folio/archive/refs/heads/main.zip">Download source ZIP</a> ·
+  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg"><strong>Download Folio for Mac</strong></a> ·
+  <a href="INSTALL.md">Installation guide</a> ·
   <a href="#your-first-note">First note</a> ·
   <a href="#handwriting-and-drawing">Drawing tools</a> ·
+  <a href="#teaching-with-a-pdf">PDFs</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a>
 </p>
 
@@ -21,11 +22,16 @@
 
 ## Install on macOS
 
-Folio runs on **macOS 14 Sonoma or later**. This repository ships source code. Build the app on your Mac with Apple's Command Line Tools or Xcode and a Swift 6 toolchain.
+Folio runs on **macOS 14 Sonoma or later** on Apple silicon and Intel Macs.
 
-**New to Terminal?** Follow the [step-by-step installation guide](INSTALL.md). It covers downloading the ZIP, building the app, and moving it into Applications.
+1. [Download Folio.dmg](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) and double-click it in Downloads.
+2. Drag **Folio** onto the **Applications** folder in the window that opens.
+3. Eject the disk image in Finder and open **Folio** from Applications.
 
-If you already have Git and Swift 6, run these commands in Terminal.
+Folio 1.3 is ad hoc signed and has not been notarized by Apple. macOS may block the first launch. See the [installation guide](INSTALL.md) for download verification, first launch, updates, and building from source.
+
+<details>
+<summary>Build from source with Git and Swift 6</summary>
 
 ```sh
 git clone https://github.com/awsRazin/Folio.git
@@ -33,6 +39,8 @@ cd Folio
 ./scripts/build-app
 open Folio.app
 ```
+
+</details>
 
 ## Your first note
 
@@ -72,6 +80,16 @@ Use a graphics tablet, trackpad, or mouse. The pen responds to pressure when you
 
 In **Text**, pictures, stickers, and shapes sit inline with the writing. In **Draw**, you can position them freely. Folio scales large photos down to 1,800 pixels on the longest side, so keep your originals if you need full resolution.
 
+## Teaching with a PDF
+
+1. Choose **File → Import PDF…** (**⌘O**) to open your slides as a new note. To add a PDF to an existing note, choose **Draw → Import PDF** below the canvas or drag a PDF from Finder onto the drawing. Folio inserts the pages after the current page, replacing the initial empty sheet in a new drawing.
+2. Write with the pen, highlight important text, draw shapes, or press **T** to add a text box. The PDF stays fixed beneath your work. The eraser and selection tools only affect the annotations you add in Folio.
+3. Press **L** and drag to point while teaching. Use **←** and **→** with no selection to turn pages, or **Page Up** and **Page Down** with any tool. Click the page number to jump to a slide. The laser stays active as you change pages. Press **Esc** to return to the previous tool.
+4. Press **⇧⌘F** for focus mode. PDF pages fit the window automatically. Click the zoom percentage for full width or **Fit Page** to see the entire slide again.
+5. Choose **File → Export Drawings as PDF…** to make an annotated copy. Laser trails are temporary and stay out of exports.
+
+Folio keeps a separate copy for each import, so you can move the original file. Use an unlocked PDF that allows copying and annotations.
+
 ## Export and back up
 
 Use the **File** menu to share a note. For a note with both text and drawings, export each part separately.
@@ -80,9 +98,9 @@ Use the **File** menu to share a note. For a note with both text and drawings, e
 | --- | --- | --- |
 | Export as Plain Text | `.txt` | Title and typed text |
 | Export as Rich Text | `.rtf` or `.rtfd` | Formatted text, with inline images, shapes, and stickers preserved in RTFD |
-| Export Drawings as PDF | `.pdf` | All drawing pages, including ink, paper, text boxes, images, shapes, and stickers |
+| Export Drawings as PDF | `.pdf` | All drawing pages, including imported PDF pages, ink, paper, text boxes, images, shapes, and stickers |
 
-Folio keeps your library in `~/Library/Application Support/Folio/`. The current file is `Library.json`. The previous saved version is `Library.backup.json`. Folio can recover from that copy if the current file is missing or damaged.
+Folio keeps your library in `~/Library/Application Support/Folio/`. Include the `PDFs` subfolder in every backup. It holds the original pages for PDF notes. The current file is `Library.json`. The previous saved version is `Library.backup.json`. Folio can recover from that copy if the current file is missing or damaged.
 
 Folio has no account requirement, cloud sync, or app-level encryption. To make an independent backup, quit Folio, press **⇧⌘G** in Finder, enter the folder path above, and copy the entire folder to your backup location.
 
@@ -91,7 +109,9 @@ Folio has no account requirement, cloud sync, or app-level encryption. To make a
 | Shortcut | Action |
 | --- | --- |
 | ⌘N / ⇧⌘N | Create a note / folder |
+| ⌘O | Import a PDF as a new note |
 | ⌘F | Search the current collection |
+| Page Up / Page Down | Previous / next drawing page |
 | ⇧⌘K | Switch between Text and Draw |
 | V / T / L | Select, add text, or toggle the laser while the drawing canvas has focus |
 | Shift + arrow key | Move a selection by ten paper points |
@@ -117,6 +137,7 @@ Folio uses SwiftUI, AppKit, and Core Graphics. The Swift package has no third-pa
 - [Sources/Folio](Sources/Folio) contains the Mac interface, rich-text editor, drawing canvas, and exporters.
 - [Sources/FolioCore](Sources/FolioCore) contains the note and page models, search, storage, and shape recognition.
 - [Tests/FolioCoreTests](Tests/FolioCoreTests) covers persistence, recovery, search, drawing, and page objects.
+- [Tests/FolioTests](Tests/FolioTests) covers PDF insertion, presentation mode, and annotated exports.
 - [Artwork](Artwork) contains the scripts for the app icon and sidebar landscape. Regenerate them with `swift Artwork/DrawIcon.swift` and `swift Artwork/DrawLandscape.swift`.
 
 Found a bug? [Open an issue](https://github.com/awsRazin/Folio/issues/new) with your macOS version, steps to reproduce it, and what you expected. Use sample notes in any screenshots.

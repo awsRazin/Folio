@@ -40,6 +40,7 @@ final class Notebook: ObservableObject {
     @Published var loadFailure: String?
     @Published private(set) var saveFailure: String?
     @Published private(set) var needsSave = false
+    @Published private(set) var importingPDF = false
     let editor = EditorController()
     private let store: LibraryStore
     private let writer = DispatchQueue(label: "Folio.LibraryWriter", qos: .utility)
@@ -114,16 +115,68 @@ final class Notebook: ObservableObject {
     }
 
     func newNote() {
-        guard loadFailure == nil else { return }
+        guard loadFailure == nil, !importingPDF else { return }
+        addNote(FolioNote())
+        focus(.title)
+    }
+
+    private func addNote(_ newNote: FolioNote) {
         if filter == .trash { filter = .all }
         search = ""
-        var note = FolioNote()
+        var note = newNote
         if case let .folder(id) = filter { note.folderID = id }
         note.isFavorite = filter == .favorites
         library.notes.insert(note, at: 0)
         select(note.id)
         changed()
-        focus(.title)
+    }
+
+    func pdfURL(for documentID: UUID) -> URL { store.pdfURL(for: documentID) }
+
+    func choosePDF(into session: DrawingSession? = nil) {
+        guard loadFailure == nil, !importingPDF else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.pdf]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.title = "Import PDF"
+        panel.message = session == nil
+            ? "Create a new note with a drawing page for each PDF page."
+            : "Insert all PDF pages here. You can undo the import in one step."
+        panel.prompt = "Import"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        importPDF(from: url, into: session)
+    }
+
+    func importPDF(from url: URL, into session: DrawingSession? = nil) {
+        guard loadFailure == nil, !importingPDF else { return }
+        if session != nil && (selected == nil || selected?.trashedAt != nil) { return }
+        CanvasTextEditor.finishActive()
+        let target = session == nil ? nil : selection
+        importingPDF = true
+        Task { [store] in
+            defer { importingPDF = false }
+            do {
+                let pages = try await Task.detached(priority: .userInitiated) {
+                    try store.importPDF(from: url)
+                }.value
+                if let session, let target {
+                    // The drawing owns its undo history. Never insert pages into a different note.
+                    guard selection == target, selected?.trashedAt == nil else {
+                        notice = "The open note changed. Reopen the drawing and import the PDF again."
+                        return
+                    }
+                    session.insertPDF(pages)
+                } else {
+                    var note = FolioNote(title: url.deletingPathExtension().lastPathComponent)
+                    note.drawingPages = pages
+                    requestedFocus = nil
+                    addNote(note)
+                }
+            } catch {
+                notice = "Couldn’t import “" + url.lastPathComponent + "”. " + error.localizedDescription
+            }
+        }
     }
 
     func duplicate(_ original: FolioNote) {
@@ -237,14 +290,15 @@ final class Notebook: ObservableObject {
         let format: UTType = type == .rtf && EditorController.hasImages(note) ? .rtfd : type
         let panel = NSSavePanel()
         panel.allowedContentTypes = [format]
-        panel.nameFieldStringValue = String(note.displayTitle.prefix(120))
+        let annotated = format == .pdf && note.drawingPages?.contains(where: { $0.pdf != nil }) == true
+        panel.nameFieldStringValue = (String(note.displayTitle.prefix(120)) + (annotated ? " – Annotated" : ""))
             .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
             let data: Data
             if format == .pdf {
-                data = try InkRenderer.pdf(note.drawingPages ?? [])
+                data = try InkRenderer.pdf(note.drawingPages ?? [], pdfURL: store.pdfURL(for:))
             } else if format == .rtf || format == .rtfd {
                 let rich = NSMutableAttributedString()
                 if !note.title.isEmpty {

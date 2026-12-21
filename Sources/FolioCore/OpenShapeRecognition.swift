@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 extension ShapeRecognition {
-    static func line(_ points: [CGPoint]) -> Match? {
+    static func line(_ points: [CGPoint], pageSize: CGSize) -> Match? {
         let start = points[0], end = points[points.count - 1]
         let dx = end.x - start.x, dy = end.y - start.y
         let length = hypot(dx, dy)
@@ -25,10 +25,10 @@ extension ShapeRecognition {
         var box = CGRect(x: start.x, y: start.y, width: dx, height: dy).standardized
         if abs(dx) < length * 0.055 { box = CGRect(x: box.midX, y: box.minY, width: 0, height: box.height) }
         if abs(dy) < length * 0.055 { box = CGRect(x: box.minX, y: box.midY, width: box.width, height: 0) }
-        return Match(shape: .line, frame: pageFrame(box), flipX: dx < 0, flipY: dy < 0)
+        return Match(shape: .line, frame: pageFrame(box, in: pageSize), flipX: dx < 0, flipY: dy < 0)
     }
 
-    static func sine(_ points: [CGPoint]) -> Match? {
+    static func sine(_ points: [CGPoint], pageSize: CGSize) -> Match? {
         guard points.count >= 12 else { return nil }
         let first = points[0], last = points[points.count - 1]
         let span = abs(last.x - first.x)
@@ -100,6 +100,6 @@ extension ShapeRecognition {
         }
         guard nearPeak >= values.count / 3 else { return nil }
         let frame = CGRect(x: left, y: best.offset - best.amplitude, width: span, height: height)
-        return Match(shape: .sine, frame: pageFrame(frame), cycles: best.cycles, phase: best.phase)
+        return Match(shape: .sine, frame: pageFrame(frame, in: pageSize), cycles: best.cycles, phase: best.phase)
     }
 }

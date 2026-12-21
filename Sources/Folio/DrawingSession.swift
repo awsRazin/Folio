@@ -21,6 +21,8 @@ enum DrawingMode: Equatable {
     @Published var textColor = 0x24282E
     private var lastMode = DrawingMode.ink
     weak var canvas: InkView?
+    // Retain only the most recent PDF page to reuse its document for the next slide.
+    var activeBackdrop: PDFBackdrop?
     var selected: PageObject? {
         guard selection.count == 1, let id = selection.objectIDs.first else { return nil }
         return page.objects.first { $0.id == id }
@@ -59,7 +61,7 @@ enum DrawingMode: Equatable {
     func toggleLaser() { choose(mode == .laser ? lastMode : .laser) }
 
     func commit(_ stroke: InkStroke, autoShape: Bool) {
-        if autoShape, let match = ShapeRecognition.recognize(stroke) {
+        if autoShape, let match = ShapeRecognition.recognize(stroke, pageSize: page.canvasSize) {
             let item = match.makeObject(for: stroke)
             edit { $0.objects.append(item) }
             correction = (item.id, stroke)
@@ -85,9 +87,9 @@ enum DrawingMode: Equatable {
     }
 
     func insert(_ content: PageObject.Content, size: CGSize, at point: CGPoint? = nil) {
-        let center = point ?? canvas?.visibleCenter ?? CGPoint(x: 432, y: 320)
+        let center = point ?? canvas?.visibleCenter ?? CGPoint(x: page.canvasSize.width / 2, y: page.canvasSize.height / 2)
         var item = PageObject(content, frame: CGRect(origin: .zero, size: size))
-        item.move(to: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2))
+        item.move(to: CGPoint(x: center.x - size.width / 2, y: center.y - size.height / 2), pageSize: page.canvasSize)
         insert(item)
     }
 
@@ -186,7 +188,7 @@ enum DrawingMode: Equatable {
                 if let color { item.color = color }
                 if let size { item.fontSize = size }
                 if let bold { item.bold = bold }
-                item = CanvasText.fitted(item)
+                item = CanvasText.fitted(item, pageSize: page.canvasSize)
             }
             return
         }
@@ -194,6 +196,18 @@ enum DrawingMode: Equatable {
         if let size { textSize = size }
         if let bold { textBold = bold }
         canvas?.updateTextStyle(color: textColor, fontSize: textSize, bold: textBold)
+    }
+
+    /// Replace only the initial blank placeholder. Existing drawings, including
+    /// previously imported PDF pages, remain in order on either side of the import.
+    func insertPDF(_ imported: [InkPage]) {
+        guard !imported.isEmpty else { return }
+        canvas?.finishText()
+        let insertAt = isPlaceholder(pages) ? 0 : index + 1
+        var next = insertAt == 0 ? [] : pages
+        next.insert(contentsOf: imported, at: insertAt)
+        replace(next, at: insertAt)
+        choose(.ink)
     }
 
     func addPage() {
@@ -228,8 +242,12 @@ enum DrawingMode: Equatable {
         persist(next)
     }
 
+    private func isPlaceholder(_ pages: [InkPage]) -> Bool {
+        pages.count == 1 && pages[0].pdf == nil && pages[0].strokes.isEmpty &&
+            pages[0].objects.isEmpty && pages[0].paper == .lined
+    }
+
     private func persist(_ next: [InkPage]) {
-        let empty = next.count == 1 && next[0].strokes.isEmpty && next[0].objects.isEmpty && next[0].paper == .lined
-        save(empty ? [] : next)
+        save(isPlaceholder(next) ? [] : next)
     }
 }

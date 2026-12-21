@@ -2,11 +2,44 @@
 
 [← Back to Folio](README.md)
 
-You need **macOS 14 Sonoma or later** and **Swift 6 or later**. This guide uses the source ZIP from GitHub. You can download it without a GitHub account and build the app without using Git.
+Folio requires **macOS 14 Sonoma or later**. The same download works on Apple silicon and Intel Macs. You can install it without a GitHub account, Terminal, or developer tools.
 
-The ZIP contains the code for Folio. The steps below turn that code into **Folio.app** on your Mac. You only need Terminal for setup and updates.
+## Install the app
 
-## 1. Set up Apple's developer tools
+1. [Download Folio.dmg](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) from [GitHub Releases](https://github.com/awsRazin/Folio/releases/latest).
+2. In Finder, open **Downloads** and double-click **Folio.dmg**.
+3. Drag **Folio** onto the **Applications** folder in the disk image window. Wait for the copy to finish.
+4. Click the eject button next to the Folio disk in the Finder sidebar. Open **Applications** and double-click **Folio**.
+5. Press **⌘N** to make your first note, or **⌘O** to open a PDF for annotation.
+
+## If macOS blocks the first launch
+
+Folio 1.3 has an ad hoc signature. It has no Apple Developer ID signature or Apple notarization. macOS may say it cannot verify the developer.
+
+Only proceed if you trust the source and have verified the download. After trying to open Folio, go to **System Settings → Privacy & Security**, find the message about Folio, and choose **Open Anyway** if available. Follow [Apple’s instructions for opening apps safely](https://support.apple.com/en-us/102445). If macOS reports malware or a damaged app, stop and do not open it.
+
+### Verify the download
+
+Download **Folio.dmg.sha256** from the [same release](https://github.com/awsRazin/Folio/releases/latest) as **Folio.dmg**. With both files in Downloads under their original names, open Terminal and run the following commands.
+
+```sh
+cd ~/Downloads
+shasum -a 256 -c Folio.dmg.sha256
+```
+
+Look for `Folio.dmg: OK`. This checks that the disk image matches the published checksum. If the check fails, discard the files and download both again from the same release.
+
+## Update Folio
+
+1. Quit Folio with **⌘Q** and [back up your library](README.md#export-and-back-up), including the PDFs folder.
+2. [Download the latest disk image](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) and open it.
+3. Drag **Folio** into **Applications** and choose **Replace**. Eject the disk and reopen Folio from Applications. Your notes are stored separately from the app.
+
+## Build from source (optional)
+
+If you want to compile the app yourself, download the source ZIP and use Swift 6 or later. You can skip this section if you installed the disk image.
+
+### 1. Set up Apple's developer tools
 
 Open **Terminal** with Spotlight by pressing **⌘Space**, typing **Terminal**, and pressing **Return**.
 
@@ -26,13 +59,13 @@ swift --version
 
 Look for **Apple Swift version 6** or later in the output. If you see an older version, check **System Settings → General → Software Update** for developer tool updates.
 
-## 2. Download Folio
+### 2. Download the source
 
 1. [Download the Folio source ZIP](https://github.com/awsRazin/Folio/archive/refs/heads/main.zip).
 2. Open **Downloads** in Finder. Double-click `Folio-main.zip` if your browser hasn’t already extracted it.
 3. Open the **Folio-main** folder. You should see `Package.swift`, `Sources`, and `scripts`.
 
-## 3. Build the app
+### 3. Build the app
 
 In Terminal, type `cd` followed by a space. Drag the **Folio-main** folder from Finder into Terminal and press **Return**. This works even if the folder was renamed or saved somewhere else.
 
@@ -50,7 +83,7 @@ Now run the build command.
 
 The first build can take a few minutes. Wait for **Ready at** followed by the path to `Folio.app`. The build script packages Folio with its artwork, signs it for local use, and checks the signature.
 
-## 4. Move Folio to Applications
+### 4. Move Folio to Applications
 
 1. Return to the **Folio-main** folder in Finder. Look for the orange **Folio** icon. Finder may hide the `.app` extension.
 2. Drag **Folio** into **Applications** in the Finder sidebar.
@@ -59,12 +92,6 @@ The first build can take a few minutes. Wait for **Ready at** followed by the pa
 You should see the welcome note. Press **⌘N** to make a new note. For handwriting, connect your graphics tablet and choose **Draw** at the top of a note.
 
 After you’ve moved the app, you can open it from Applications or Spotlight. Your notes are stored separately from the source folder.
-
-## Update Folio
-
-1. Quit Folio with **⌘Q**. [Back up your notes](README.md#export-and-back-up) before replacing the app.
-2. Download a fresh ZIP and repeat steps 2 and 3 in the newly extracted folder.
-3. Drag the new **Folio.app** into Applications and choose **Replace** for the previous Folio app. Reopen it and check your notes.
 
 ## Troubleshooting
 

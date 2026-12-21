@@ -89,38 +89,71 @@ enum InkRenderer {
         context.strokePath()
     }
 
-    static func pdf(_ pages: [InkPage]) throws -> Data {
+    static func pdf(_ pages: [InkPage], pdfURL: ((UUID) -> URL)? = nil) throws -> Data {
         let data = NSMutableData()
         var box = pageBounds
         guard !pages.isEmpty, let sink = CGDataConsumer(data: data),
               let pdf = CGContext(consumer: sink, mediaBox: &box, nil) else {
             throw CocoaError(.fileWriteUnknown)
         }
-        // Flatten only the ink, so the eraser reveals the original paper on every PDF viewer.
+        var previous: PDFBackdrop?
         for page in pages {
             try autoreleasepool {
-                guard let bitmap = CGContext(data: nil, width: Int(box.width) * 2, height: Int(box.height) * 2,
-                                             bitsPerComponent: 8, bytesPerRow: 0,
-                                             space: CGColorSpaceCreateDeviceRGB(),
-                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-                    throw CocoaError(.fileWriteUnknown)
+                let canvas = page.canvasSize
+                let output = page.pdf?.size ?? canvas
+                guard output.width.isFinite, output.height.isFinite, output.width > 0, output.height > 0 else {
+                    throw CocoaError(.fileReadCorruptFile)
                 }
-                bitmap.scaleBy(x: 2, y: 2)
-                bitmap.translateBy(x: 0, y: box.height)
-                bitmap.scaleBy(x: 1, y: -1)
-                let renderer = PageRenderer()
-                for item in page.objects { renderer.paint(item, in: bitmap) }
-                bitmap.beginTransparencyLayer(auxiliaryInfo: nil)
-                for stroke in page.strokes { InkPath(stroke).paint(in: bitmap) }
-                bitmap.endTransparencyLayer()
-                guard let image = bitmap.makeImage() else { throw CocoaError(.fileWriteUnknown) }
-                pdf.beginPDFPage(nil)
-                drawPaper(page.paper, in: pdf)
-                pdf.draw(image, in: box)
-                pdf.endPDFPage()
+                var media = CGRect(origin: .zero, size: output)
+                let bounds = Data(bytes: &media, count: MemoryLayout<CGRect>.size)
+                pdf.beginPDFPage([kCGPDFContextMediaBox: bounds] as CFDictionary)
+                defer { pdf.endPDFPage() }
+                if let reference = page.pdf {
+                    guard let url = pdfURL?(reference.documentID) else {
+                        throw PDFBackdrop.Unavailable(reference: reference)
+                    }
+                    let background = try PDFBackdrop(url: url, reference: reference, reusing: previous)
+                    background.drawPage(in: pdf, size: output)
+                    previous = background
+                } else {
+                    drawPaper(page.paper, in: pdf)
+                }
+                pdf.scaleBy(x: output.width / canvas.width, y: output.height / canvas.height)
+                try drawAnnotations(page, in: pdf)
             }
         }
         pdf.closePDF()
         return data as Data
+    }
+
+    private static func drawAnnotations(_ page: InkPage, in pdf: CGContext) throws {
+        guard !page.objects.isEmpty || !page.strokes.isEmpty else { return }
+        let canvas = page.canvasSize
+        let hasCuts = page.strokes.contains { $0.tool == .eraser || $0.eraserMasks != nil }
+        pdf.saveGState()
+        pdf.translateBy(x: 0, y: canvas.height)
+        pdf.scaleBy(x: 1, y: -1)
+        let renderer = PageRenderer()
+        for item in page.objects { renderer.paint(item, in: pdf) }
+        if !hasCuts {
+            for stroke in page.strokes { InkPath(stroke).paint(in: pdf) }
+        }
+        pdf.restoreGState()
+        guard hasCuts else { return }
+
+        // PDF has no clear blend mode. Only flatten ink with eraser cuts,
+        // leaving the PDF text, Folio labels and shapes as vector content.
+        let width = Int(ceil(canvas.width * 2)), height = Int(ceil(canvas.height * 2))
+        guard let bitmap = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                     bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                     bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        bitmap.scaleBy(x: CGFloat(width) / canvas.width, y: CGFloat(height) / canvas.height)
+        bitmap.translateBy(x: 0, y: canvas.height)
+        bitmap.scaleBy(x: 1, y: -1)
+        for stroke in page.strokes { InkPath(stroke).paint(in: bitmap) }
+        guard let image = bitmap.makeImage() else { throw CocoaError(.fileWriteUnknown) }
+        pdf.draw(image, in: CGRect(origin: .zero, size: canvas))
     }
 }

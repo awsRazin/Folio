@@ -22,12 +22,12 @@ public enum ShapeRecognition {
         }
     }
 
-    public static func recognize(_ stroke: InkStroke) -> Match? {
+    public static func recognize(_ stroke: InkStroke, pageSize: CGSize = InkPage.size) -> Match? {
         guard stroke.tool == .pen, stroke.count >= 2 else { return nil }
         let raw = (0..<stroke.count).map { stroke[$0].location }
-        if let segment = line(raw) { return segment }
+        if let segment = line(raw, pageSize: pageSize) { return segment }
         guard raw.count >= 4 else { return nil }
-        if let wave = sine(raw) { return wave }
+        if let wave = sine(raw, pageSize: pageSize) { return wave }
         let points = closedLoop(raw)
         let bounds = points.reduce(CGRect.null) { $0.union(CGRect(origin: $1, size: .zero)) }
         let short = min(bounds.width, bounds.height)
@@ -36,7 +36,7 @@ public enum ShapeRecognition {
         // A line of ruled paper is 32 points high. Leave letter-sized loops alone.
         guard short >= 34, long <= 9 * short,
               hypot(end.x - start.x, end.y - start.y) <= min(long * 0.3, short * 0.45),
-              CGRect(origin: .zero, size: InkPage.size).contains(CGPoint(x: bounds.midX, y: bounds.midY)),
+              CGRect(origin: .zero, size: pageSize).contains(CGPoint(x: bounds.midX, y: bounds.midY)),
               let outline = resample(points, in: bounds) else { return nil }
 
         // Shoelace area, also accumulated without cancellation to detect backtracking.
@@ -73,7 +73,8 @@ public enum ShapeRecognition {
             shape = regular ? .square : .rectangle
         } else if coverage < 0.62, fits({ abs($0.x) + abs($0.y) - 1 }, within: 0.11) {
             shape = .diamond
-        } else if let polygon = polygon(points, outline: outline, bounds: bounds, coverage: coverage) {
+        } else if let polygon = polygon(points, outline: outline, bounds: bounds, coverage: coverage,
+                                        pageSize: pageSize) {
             return polygon
         } else if (0.59...0.90).contains(coverage), points.count >= 7,
                   fits({ hypot($0.x, $0.y) - 1 }, within: 0.14) {
@@ -82,11 +83,10 @@ public enum ShapeRecognition {
             return nil
         }
 
-        return Match(shape: shape, frame: pageFrame(bounds, regular: shape.isRegular))
+        return Match(shape: shape, frame: pageFrame(bounds, regular: shape.isRegular, in: pageSize))
     }
 
-    static func pageFrame(_ bounds: CGRect, regular: Bool = false) -> CGRect {
-        let page = InkPage.size
+    static func pageFrame(_ bounds: CGRect, regular: Bool = false, in page: CGSize) -> CGRect {
         let side = min((bounds.width + bounds.height) / 2, page.width, page.height)
         let width = regular ? side : min(bounds.width, page.width)
         let height = regular ? side : min(bounds.height, page.height)

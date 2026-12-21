@@ -5,6 +5,10 @@ import FolioCore
 enum CanvasText {
     fileprivate static let inset = NSSize(width: 6, height: 4)
 
+    fileprivate static func contentWidth(_ width: CGFloat) -> CGFloat {
+        max(1, width - inset.width * 2)
+    }
+
     fileprivate static func font(_ item: PageObject) -> NSFont {
         NSFont.systemFont(ofSize: item.fontSize ?? 28, weight: item.bold == true ? .bold : .regular)
     }
@@ -22,7 +26,7 @@ enum CanvasText {
                                drawAt origin: CGPoint? = nil) -> CGFloat {
         let text = NSTextStorage(string: string, attributes: [.font: font(item), .foregroundColor: color(item)])
         let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: width - inset.width * 2, height: .greatestFiniteMagnitude))
+        let container = NSTextContainer(size: CGSize(width: contentWidth(width), height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
         text.addLayoutManager(manager)
         manager.addTextContainer(container)
@@ -33,16 +37,16 @@ enum CanvasText {
         }
     }
 
-    static func fitted(_ item: PageObject) -> PageObject {
+    static func fitted(_ item: PageObject, pageSize: CGSize = InkPage.size) -> PageObject {
         guard var string = item.text else { return item }
         var result = item
         let minimum = max(40, font(item).pointSize * 1.4 + inset.width * 2)
-        let width = min(InkPage.size.width, max(minimum, item.frame.width))
+        let width = min(pageSize.width, max(minimum, item.frame.width))
         // Reserve a line for the insertion point in a new box or following a newline.
         if string.isEmpty || string.last?.isNewline == true { string.append("\u{200b}") }
         let height = ceil(layout(string, item: item, width: width)) + inset.height * 2 + 2
-        result.frame.size = CGSize(width: width, height: min(InkPage.size.height, height))
-        result.move(to: item.frame.origin)
+        result.frame.size = CGSize(width: width, height: min(pageSize.height, height))
+        result.move(to: item.frame.origin, pageSize: pageSize)
         return result
     }
 
@@ -67,6 +71,7 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
     private var field: LabelInput?
     private var overlay: NSScrollView?
     private var scale: CGFloat = 1
+    private var pageSize = InkPage.size
     private var onCommit: ((PageObject) -> Void)?
     private var onCancel: (() -> Void)?
     private var onChange: ((PageObject) -> Void)?
@@ -77,7 +82,7 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
 
     static func finishActive() { active?.finish() }
 
-    func begin(_ item: PageObject, in parent: NSView, scale: CGFloat,
+    func begin(_ item: PageObject, in parent: NSView, scale: CGFloat, pageSize: CGSize = InkPage.size,
                onCommit: @escaping (PageObject) -> Void, onCancel: @escaping () -> Void,
                onChange: ((PageObject) -> Void)? = nil) {
         guard let initial = item.text, let window = parent.window else { onCancel(); return }
@@ -87,8 +92,9 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
         self.onCancel = onCancel
         self.onChange = onChange
         self.scale = scale
+        self.pageSize = pageSize
         wasEmpty = initial.isEmpty
-        draft = CanvasText.fitted(item)
+        draft = CanvasText.fitted(item, pageSize: pageSize)
 
         let scroll = LabelBox()
         scroll.appearance = NSAppearance(named: .aqua)
@@ -112,7 +118,7 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
         view.textContainerInset = CanvasText.inset
         view.textContainer?.lineFragmentPadding = 0
         view.textContainer?.widthTracksTextView = false
-        view.textContainer?.size.width = scroll.bounds.width - CanvasText.inset.width * 2
+        view.textContainer?.size.width = CanvasText.contentWidth(scroll.bounds.width)
         view.setAccessibilityLabel("Drawing text")
         view.string = initial
         view.font = CanvasText.font(item)
@@ -141,7 +147,7 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
         overlay.frame = draft.frame.applying(CGAffineTransform(scaleX: scale, y: scale))
         overlay.bounds = NSRect(origin: .zero, size: draft.frame.size)
         overlay.needsDisplay = true
-        field?.textContainer?.size.width = draft.frame.width - CanvasText.inset.width * 2
+        field?.textContainer?.size.width = CanvasText.contentWidth(draft.frame.width)
     }
 
     func updateScale(_ scale: CGFloat) {
@@ -168,7 +174,7 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
     }
 
     private func update(_ item: PageObject) {
-        let next = CanvasText.fitted(item)
+        let next = CanvasText.fitted(item, pageSize: pageSize)
         if next == draft { return }
         draft = next
         layout()
@@ -203,7 +209,7 @@ final class CanvasTextEditor: NSObject, NSTextViewDelegate {
         if cancelled || (wasEmpty && field.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
             discard?()
         } else {
-            commit?(CanvasText.fitted(result))
+            commit?(CanvasText.fitted(result, pageSize: pageSize))
         }
     }
 }

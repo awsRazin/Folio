@@ -73,6 +73,8 @@ struct FolioCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Note", action: book.newNote)
                 .keyboardShortcut("n").disabled(book.loadFailure != nil)
+            Button("Import PDF…") { book.choosePDF() }
+                .keyboardShortcut("o").disabled(book.loadFailure != nil || book.importingPDF)
             Button("New Folder…") { book.folderPrompt = FolderPrompt(folder: nil) }
                 .keyboardShortcut("n", modifiers: [.shift, .command]).disabled(book.loadFailure != nil)
             Divider()
@@ -170,6 +172,17 @@ private struct Workspace: View {
                             NoSelection()
                         }
                     }
+                }
+            }
+        }
+        .disabled(book.importingPDF)
+        .overlay {
+            if book.importingPDF {
+                ZStack {
+                    Color.black.opacity(0.12).contentShape(Rectangle())
+                    ProgressView("Importing PDF…")
+                        .padding(.horizontal, 36).padding(.vertical, 24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
                 }
             }
         }

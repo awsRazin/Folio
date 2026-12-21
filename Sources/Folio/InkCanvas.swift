@@ -2,6 +2,7 @@ import SwiftUI
 import FolioCore
 
 struct InkCanvas: NSViewRepresentable {
+    @EnvironmentObject private var book: Notebook
     @ObservedObject var session: DrawingSession
     let brush: InkStroke
     let readOnly: Bool
@@ -20,6 +21,7 @@ struct InkCanvas: NSViewRepresentable {
     }
 
     func updateNSView(_ view: InkView, context: Context) {
+        view.book = book
         view.session = session
         session.canvas = view
         view.brush = brush
@@ -33,6 +35,8 @@ struct InkCanvas: NSViewRepresentable {
 }
 
 final class InkView: NSView {
+    weak var book: Notebook?
+    private var backdrop: PDFBackdrop?
     weak var session: DrawingSession?
     var brush = InkStroke(tool: .pen, color: 0x24282E, width: 3)
     var readOnly = false
@@ -60,7 +64,8 @@ final class InkView: NSView {
         case resize(PageObject, Int)
     }
 
-    private var scale: CGFloat { max(bounds.width, 1) / InkPage.size.width }
+    private var pageSize: CGSize { page?.canvasSize ?? InkPage.size }
+    private var scale: CGFloat { max(bounds.width, 1) / pageSize.width }
     var visibleCenter: CGPoint {
         CGPoint(x: visibleRect.midX / scale, y: visibleRect.midY / scale)
     }
@@ -138,6 +143,16 @@ final class InkView: NSView {
             needsDisplay = true
         }
         guard next != page else { return }
+        if next.id != page?.id || next.pdf != page?.pdf {
+            if let reference = next.pdf, let url = book?.pdfURL(for: reference.documentID) {
+                backdrop = try? PDFBackdrop(url: url, reference: reference, reusing: session?.activeBackdrop)
+                setAccessibilityLabel("\(reference.fileName), PDF page \(reference.pageNumber)")
+            } else {
+                backdrop = nil
+                setAccessibilityLabel("Drawing paper")
+            }
+            session?.activeBackdrop = backdrop
+        }
         if let old = page, old.id == next.id, next.strokes.count == old.strokes.count + 1,
            next.strokes.starts(with: old.strokes), let last = next.strokes.last {
             paths.append(InkPath(last))
@@ -154,21 +169,42 @@ final class InkView: NSView {
         context.clip(to: dirtyRect)
         context.scaleBy(x: scale, y: scale)
         let dirty = context.boundingBoxOfClipPath
-        InkRenderer.drawPaper(page.paper, in: context)
+        if let backdrop {
+            let pixels = scale * (window?.backingScaleFactor ?? 1)
+            backdrop.paint(in: context, size: page.canvasSize, pixelScale: pixels)
+        } else if let reference = page.pdf {
+            drawUnavailablePDF(reference, in: context)
+        } else {
+            InkRenderer.drawPaper(page.paper, in: context)
+        }
         for item in page.objects where item.id != editor.editingID {
             if let preview, item.id == preview.id { renderer.paint(preview, in: context) }
             else { renderer.paint(item, in: context) }
         }
         if case .create = drag, let preview { renderer.paint(preview, in: context) }
-        // Only pen strokes live on the erasable layer.
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        // Multiply highlights directly onto the slide when possible. Isolate ink
+        // whenever there are cuts so the eraser can never wipe out the PDF.
+        let isolate = live?.tool == .eraser || page.strokes.contains { $0.tool == .eraser || $0.eraserMasks != nil }
+        if isolate { context.beginTransparencyLayer(auxiliaryInfo: nil) }
         for path in movePreview?.paths ?? paths where path.bounds.intersects(dirty) { path.paint(in: context) }
         if let live { InkPath(live).paint(in: context) }
-        context.endTransparencyLayer()
+        if isolate { context.endTransparencyLayer() }
         if !readOnly {
             paintSelection(movePreview?.selection ?? selection, on: page, in: context)
         }
         context.restoreGState()
+    }
+
+    private func drawUnavailablePDF(_ reference: PDFPageReference, in context: CGContext) {
+        context.setFillColor(CGColor(gray: 0.98, alpha: 1))
+        context.fill(CGRect(origin: .zero, size: pageSize))
+        let message = "PDF unavailable · " + reference.fileName + " · Page " + String(reference.pageNumber)
+            + "\nRestore the PDFs folder from your Folio backup to see the original page."
+        let text = NSAttributedString(string: message, attributes: [
+            .font: NSFont.systemFont(ofSize: 18, weight: .medium),
+            .foregroundColor: NSColor.darkGray
+        ])
+        text.draw(in: CGRect(x: 22, y: 22, width: max(0, pageSize.width - 44), height: 150))
     }
 
     private func handles(_ object: PageObject) -> [CGPoint] {
@@ -237,7 +273,7 @@ final class InkView: NSView {
         guard !readOnly, let session, item.text != nil else { return }
         editor.finish()
         session.beginText(item)
-        editor.begin(item, in: self, scale: scale, onCommit: { [weak self, weak session] object in
+        editor.begin(item, in: self, scale: scale, pageSize: pageSize, onCommit: { [weak self, weak session] object in
             session?.endText(object)
             self?.needsDisplay = true
         }, onCancel: { [weak self, weak session] in
@@ -249,8 +285,8 @@ final class InkView: NSView {
 
     private func paperPoint(_ location: NSPoint) -> CGPoint {
         let local = convert(location, from: nil)
-        return CGPoint(x: min(max(0, local.x / scale), InkPage.size.width),
-                       y: min(max(0, local.y / scale), InkPage.size.height))
+        return CGPoint(x: min(max(0, local.x / scale), pageSize.width),
+                       y: min(max(0, local.y / scale), pageSize.height))
     }
 
     override func tabletProximity(with event: NSEvent) {
@@ -283,7 +319,7 @@ final class InkView: NSView {
                                       color: session.textColor)
                 item.fontSize = session.textSize
                 item.bold = session.textBold
-                editText(CanvasText.fitted(item))
+                editText(CanvasText.fitted(item, pageSize: pageSize))
             }
         case .select:
             beginSelection(at: point, with: event, in: session)
@@ -337,7 +373,8 @@ final class InkView: NSView {
                 if abs(point.x - start.x) > abs(point.y - start.y) { end.y = start.y }
                 else { end.x = start.x }
             }
-            preview = .drawn(shape, from: start, to: end, color: brush.color, width: brush.width, filled: filled)
+            preview = .drawn(shape, from: start, to: end, color: brush.color, width: brush.width,
+                             filled: filled, pageSize: pageSize)
         case .marquee(let start, _):
             marquee = CGRect(x: start.x, y: start.y, width: point.x - start.x, height: point.y - start.y).standardized
         case .move(let selection, let start):
@@ -355,11 +392,12 @@ final class InkView: NSView {
                 let to = handle == 1 ? point : item.endpoints.1
                 guard hypot(to.x-from.x, to.y-from.y) >= 5 else { return }
                 let id = item.id
-                item = .drawn(shape, from: from, to: to, color: item.color, width: item.width, filled: item.filled)
+                item = .drawn(shape, from: from, to: to, color: item.color, width: item.width,
+                              filled: item.filled, pageSize: pageSize)
                 item.id = id
             } else {
-                item.resize(from: handles(item)[(handle + 2) % 4], to: point, proportional: shift)
-                if item.text != nil { item = CanvasText.fitted(item) }
+                item.resize(from: handles(item)[(handle + 2) % 4], to: point, proportional: shift, pageSize: pageSize)
+                if item.text != nil { item = CanvasText.fitted(item, pageSize: pageSize) }
             }
             preview = item
         }
@@ -409,7 +447,8 @@ final class InkView: NSView {
             if max(item.frame.width, item.frame.height) < 6 ||
                 (!shape.isLine && min(item.frame.width, item.frame.height) < 4) {
                 item.frame.size = shape.defaultSize
-                item.move(to: CGPoint(x: start.x - item.frame.width / 2, y: start.y - item.frame.height / 2))
+                item.move(to: CGPoint(x: start.x - item.frame.width / 2, y: start.y - item.frame.height / 2),
+                          pageSize: pageSize)
             }
             session.insert(item)
         } else if item.id == session.selected?.id {
@@ -430,6 +469,18 @@ final class InkView: NSView {
             case "l": session.toggleLaser(); return
             case "t": session.choose(.text); return
             case "v": session.choose(.select); return
+            default: break
+            }
+        }
+        // Presentation remotes commonly send arrow keys or Page Up / Page Down.
+        // Keep arrow-key nudging available while an annotation is selected.
+        if live == nil, drag == nil, session.pages.count > 1,
+           event.modifierFlags.intersection([.control, .option, .command, .shift]).isEmpty {
+            switch event.keyCode {
+            case 116: session.go(-1); return
+            case 121: session.go(1); return
+            case 123 where session.selection.isEmpty: session.go(-1); return
+            case 124 where session.selection.isEmpty: session.go(1); return
             default: break
             }
         }
@@ -463,7 +514,16 @@ final class InkView: NSView {
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard !readOnly, let session, let image = FolioImage.read(sender.draggingPasteboard) else { return false }
+        guard !readOnly, let session else { return false }
+        let pasteboard = sender.draggingPasteboard
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self],
+                                               options: [.urlReadingFileURLsOnly: true]) as? [URL],
+           let url = files.first, url.pathExtension.lowercased() == "pdf", let book {
+            guard !book.importingPDF else { return false }
+            book.importPDF(from: url, into: session)
+            return true
+        }
+        guard let image = FolioImage.read(pasteboard) else { return false }
         session.insertImage(image, at: paperPoint(sender.draggingLocation))
         return true
     }

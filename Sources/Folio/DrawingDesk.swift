@@ -10,7 +10,11 @@ struct DrawingDesk: View {
     @AppStorage("ink.penWidth") private var penWidth = 3.5
     @AppStorage("ink.markerWidth") private var markerWidth = 24.0
     @AppStorage("ink.eraserWidth") private var eraserWidth = 30.0
-    @State private var zoom = 1.0
+    // A nil zoom fits the current PDF to the available window, even after a slide rotation.
+    @State private var zoom: CGFloat?
+    @State private var jumpToPage = false
+    @State private var pageNumber = ""
+    @FocusState private var pageFieldFocused: Bool
     @AppStorage("ink.autoShape") private var autoShape = true
     @AppStorage("ink.laserColor") private var laserColor = 0xF32440
     @AppStorage("ink.laserDuration") private var laserDuration = 1.2
@@ -65,19 +69,33 @@ struct DrawingDesk: View {
                 tools
             }
             GeometryReader { geometry in
-                let width = max(1, geometry.size.width - 32) * zoom
-                ScrollView([.vertical, .horizontal]) {
-                    InkCanvas(session: session, brush: brush, readOnly: readOnly, autoShape: autoShape, filled: filled,
-                              laserColor: laserColor, laserDuration: laserDuration)
-                    .frame(width: width, height: width * InkPage.size.height / InkPage.size.width)
-                    .shadow(color: .black.opacity(0.13), radius: 3, y: 1)
-                    .padding(16)
+                let size = session.page.canvasSize
+                let area = geometry.size
+                let available = max(1, area.width - 32)
+                let height = max(1, area.height - 38)
+                let fit = min(1, max(1, height - 32) / available * size.width / size.height)
+                let minimum = session.page.pdf == nil ? 1 : fit
+                let factor = max(minimum, zoom ?? minimum)
+                let width = available * factor
+                VStack(spacing: 9) {
+                    ScrollView([.vertical, .horizontal]) {
+                        InkCanvas(session: session, brush: brush, readOnly: readOnly,
+                                  autoShape: autoShape, filled: filled,
+                                  laserColor: laserColor, laserDuration: laserDuration)
+                            .frame(width: width, height: width * size.height / size.width)
+                            .shadow(color: .black.opacity(0.13), radius: 3, y: 1)
+                            .padding(16)
+                            .frame(minWidth: area.width, minHeight: height)
+                    }
+                    .id(session.page.id)
+                    .background(Color(0xEDEAE4, 0x363532), in: RoundedRectangle(cornerRadius: 9))
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    navigation(width: area.width, factor: factor, minimum: minimum)
                 }
-                .id(session.page.id)
-                .background(Color(0xEDEAE4, 0x363532), in: RoundedRectangle(cornerRadius: 9))
-                .clipShape(RoundedRectangle(cornerRadius: 9))
             }
-            navigation
+        }
+        .onChange(of: session.page.pdf?.documentID) { _, next in
+            if next != nil { zoom = nil }
         }
         .alert("Delete this drawing page?", isPresented: $confirmDelete) {
             Button("Delete Page", role: .destructive) { session.deletePage() }
@@ -180,13 +198,20 @@ struct DrawingDesk: View {
 
     private var pageOptions: some View {
         Menu {
-            Picker("Paper", selection: Binding(get: { session.page.paper }, set: { paper in
-                session.canvas?.finishText()
-                session.edit { $0.paper = paper }
-            })) {
-                ForEach(InkPage.Paper.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.inline)
+            if let pdf = session.page.pdf {
+                Text(pdf.fileName + " · Page " + String(pdf.pageNumber))
+            } else {
+                Picker("Paper", selection: Binding(get: { session.page.paper }, set: { paper in
+                    session.canvas?.finishText()
+                    session.edit { $0.paper = paper }
+                })) {
+                    ForEach(InkPage.Paper.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.inline)
+            }
             Divider()
+            Button("Import PDF…", systemImage: "doc.badge.plus") {
+                book.choosePDF(into: session)
+            }
             Button("Export Drawings as PDF…", systemImage: "square.and.arrow.up") {
                 book.export(note, as: .pdf)
             }.disabled(note.drawingPages == nil)
@@ -210,7 +235,7 @@ struct DrawingDesk: View {
                 Text("Short").tag(0.6)
                 Text("Medium").tag(1.2)
                 Text("Long").tag(2.5)
-            }.frame(width: 115).help("How long the laser trail stays visible")
+            }.frame(width: 136).help("How long the laser trail stays visible")
             hint("Drag to point. Esc to exit.")
         } else if session.mode == .text {
             textTools
@@ -360,20 +385,73 @@ struct DrawingDesk: View {
         }
     }
 
-    private var navigation: some View {
+    private func navigation(width: CGFloat, factor: CGFloat, minimum: CGFloat) -> some View {
         HStack(spacing: 3) {
             ToolButton("chevron.left", "Previous Page", size: 12) { session.go(-1) }.disabled(session.index == 0)
-            Text("Page \(session.index + 1) of \(session.pages.count)").monospacedDigit()
+            Button {
+                pageNumber = ""
+                jumpToPage = true
+            } label: {
+                Text("Page \(session.index + 1) of \(session.pages.count)")
+                    .monospacedDigit().fixedSize().padding(.horizontal, 4).frame(height: 29)
+                    .modifier(HoverSurface())
+            }
+            .buttonStyle(.plain).help("Go to Page · Use ← or → to turn pages")
+            .popover(isPresented: $jumpToPage) { pageJump }
             ToolButton("chevron.right", "Next Page", size: 12) { session.go(1) }
                 .disabled(session.index + 1 == session.pages.count)
             if !readOnly {
                 ToolButton("plus.rectangle.on.rectangle", "Add Page") { session.addPage() }
+                namedTool("doc.badge.plus", "Import PDF", visible: width >= 450, selected: false,
+                          help: "Import PDF into This Drawing…") {
+                    book.choosePDF(into: session)
+                }
             }
             Spacer(minLength: 0)
-            ToolButton("minus.magnifyingglass", "Zoom Out") { zoom -= 0.25 }.disabled(zoom <= 1)
-            Button(zoom.formatted(.percent)) { zoom = 1 }.buttonStyle(.plain)
-                .help("Fit Width").frame(width: 44)
-            ToolButton("plus.magnifyingglass", "Zoom In") { zoom += 0.25 }.disabled(zoom >= 3)
-        }.font(.system(size: 12)).foregroundStyle(Color.quiet)
+            if let pdf = session.page.pdf {
+                if width >= 610 {
+                    Text(pdf.fileName).lineLimit(1).truncationMode(.middle)
+                        .help(pdf.fileName + " · PDF page " + String(pdf.pageNumber))
+                    split
+                }
+                ToolButton("arrow.down.right.and.arrow.up.left", "Fit Page", selected: zoom == nil, size: 13) {
+                    zoom = nil
+                }
+            }
+            ToolButton("minus.magnifyingglass", "Zoom Out") {
+                let next = factor - 0.25
+                zoom = next <= minimum ? nil : next
+            }.disabled(factor <= minimum)
+            Button(Double(factor).formatted(.percent.precision(.fractionLength(0)))) {
+                zoom = 1
+            }.buttonStyle(.plain).help("Fit Width").frame(width: 44)
+            ToolButton("plus.magnifyingglass", "Zoom In") {
+                zoom = min(4, factor + 0.25)
+            }.disabled(factor >= 4)
+        }.font(.system(size: 12)).foregroundStyle(Color.quiet).frame(height: 29)
+    }
+
+    private var pageJump: some View {
+        let number = Int(pageNumber)
+        let valid = number.map { (1...session.pages.count).contains($0) } ?? false
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Go to Page").font(.headline)
+            if let pdf = session.page.pdf {
+                Text(pdf.fileName + " · PDF page " + String(pdf.pageNumber))
+                    .lineLimit(2).font(.caption).foregroundStyle(Color.quiet)
+            }
+            HStack {
+                TextField("1 – \(session.pages.count)", text: $pageNumber)
+                    .textFieldStyle(.roundedBorder).focused($pageFieldFocused)
+                    .accessibilityLabel("Page Number")
+                Button("Go") {
+                    guard valid, let number else { return }
+                    jumpToPage = false
+                    session.go(number - 1 - session.index)
+                }.keyboardShortcut(.defaultAction).disabled(!valid)
+            }
+        }
+        .padding(16).frame(width: 224)
+        .onAppear { pageFieldFocused = true }
     }
 }

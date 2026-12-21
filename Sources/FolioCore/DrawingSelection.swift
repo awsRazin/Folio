@@ -27,7 +27,7 @@ public struct DrawingSelection: Equatable, Sendable {
             selection.objectIDs.insert(item.id)
         }
         let ink = InkIndex(page)
-        let paper = CGRect(origin: .zero, size: InkPage.size)
+        let paper = CGRect(origin: .zero, size: page.canvasSize)
         for i in page.strokes.indices where page.strokes[i].tool != .eraser {
             // At an edge the pen's round cap can extend beyond the paper.
             let visible = ink.visibleBounds(i).intersection(paper)
@@ -89,8 +89,8 @@ public struct DrawingSelection: Equatable, Sendable {
             if strokes.isEmpty { return min(upper, max(lower, value)) }
             return min(floor(upper * 16), max(ceil(lower * 16), (value * 16).rounded())) / 16
         }
-        return CGPoint(x: limit(offset.x, low: -box.minX, high: InkPage.size.width - box.maxX),
-                       y: limit(offset.y, low: -box.minY, high: InkPage.size.height - box.maxY))
+        return CGPoint(x: limit(offset.x, low: -box.minX, high: page.canvasSize.width - box.maxX),
+                       y: limit(offset.y, low: -box.minY, high: page.canvasSize.height - box.maxY))
     }
 
     /// Returns updated indices if ink had to move above a later eraser.
@@ -133,8 +133,8 @@ public struct DrawingSelection: Equatable, Sendable {
     @discardableResult public func duplicate(in page: inout InkPage) -> DrawingSelection {
         let box = bounds(in: page)
         guard !box.isNull else { return DrawingSelection() }
-        let proposed = CGPoint(x: box.maxX + 28 > InkPage.size.width ? -28 : 28,
-                               y: box.maxY + 28 > InkPage.size.height ? -28 : 28)
+        let proposed = CGPoint(x: box.maxX + 28 > page.canvasSize.width ? -28 : 28,
+                               y: box.maxY + 28 > page.canvasSize.height ? -28 : 28)
         let delta = clampedOffset(proposed, in: page)
         var result = DrawingSelection()
         for var copy in page.objects where objectIDs.contains(copy.id) {

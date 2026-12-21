@@ -5,7 +5,8 @@ extension ShapeRecognition {
     /// A long diagonal through a rectangle has a corner on each side. A
     /// triangle's longest edge has just one. Test the entire outline against
     /// the resulting sides, independent of the stroke's starting point.
-    static func polygon(_ points: [CGPoint], outline: [CGPoint], bounds: CGRect, coverage: CGFloat) -> Match? {
+    static func polygon(_ points: [CGPoint], outline: [CGPoint], bounds: CGRect, coverage: CGFloat,
+                        pageSize: CGSize) -> Match? {
         func farthest(from origin: CGPoint) -> CGPoint {
             points.max { distance($0, origin) < distance($1, origin) }!
         }
@@ -30,7 +31,7 @@ extension ShapeRecognition {
             }
             let corners = [a, b, tip].map(local).map { CGPoint(x: snap($0.x), y: snap($0.y)) }
             guard fitsEdges(corners, outline: outline) else { return nil }
-            return Match(shape: .triangle, frame: pageFrame(bounds), vertices: corners)
+            return Match(shape: .triangle, frame: pageFrame(bounds, in: pageSize), vertices: corners)
         }
 
         // For a rotated rectangle, the diagonals bisect each other. Average
@@ -47,7 +48,7 @@ extension ShapeRecognition {
         let angle = atan2(u.y / w - v.x / h, u.x / w + v.y / h)
         let cosine = cos(angle), sine = sin(angle)
         if min(abs(cosine), abs(sine)) < 0.13 {
-            return Match(shape: shape, frame: pageFrame(bounds, regular: shape.isRegular))
+            return Match(shape: shape, frame: pageFrame(bounds, regular: shape.isRegular, in: pageSize))
         }
 
         let halfWidth = shape == .square ? (w + h) / 4 : w / 2
@@ -61,7 +62,7 @@ extension ShapeRecognition {
         }
         let corners = [corner(-halfWidth, -halfHeight), corner(halfWidth, -halfHeight),
                        corner(halfWidth, halfHeight), corner(-halfWidth, halfHeight)]
-        return Match(shape: shape, frame: pageFrame(frame), vertices: corners)
+        return Match(shape: shape, frame: pageFrame(frame, in: pageSize), vertices: corners)
     }
 
     private static func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {

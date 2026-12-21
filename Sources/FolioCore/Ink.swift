@@ -1,6 +1,31 @@
 import CoreGraphics
 import Foundation
 
+/// An immutable page from one local PDF copy shared by all its pages and notes.
+/// The file is stored separately so drawing edits never re-encode a lecture deck.
+public struct PDFPageReference: Equatable, Codable, Sendable {
+    public let documentID: UUID
+    public let fileName: String
+    public let pageNumber: Int
+    public let size: CGSize
+
+    public init(documentID: UUID, fileName: String, pageNumber: Int, size: CGSize) {
+        self.documentID = documentID
+        self.fileName = fileName
+        self.pageNumber = pageNumber
+        self.size = size
+    }
+
+    /// Preserve the cropped page's aspect ratio and keep coordinates in the
+    /// range supported by packed ink, regardless of the PDF's physical size.
+    public var canvasSize: CGSize {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return InkPage.size }
+        let width = size.width > size.height ? InkPage.size.height : InkPage.size.width
+        let scale = min(width / size.width, 1536 / size.height)
+        return CGSize(width: size.width * scale, height: size.height * scale)
+    }
+}
+
 /// The paper uses fixed coordinates, independent of window size, zoom and display scale.
 public struct InkPage: Identifiable, Equatable, Codable, Sendable {
     public static let size = CGSize(width: 864, height: 1120)
@@ -11,12 +36,16 @@ public struct InkPage: Identifiable, Equatable, Codable, Sendable {
     public var paper: Paper
     public var strokes: [InkStroke]
     public var objects: [PageObject]
+    public let pdf: PDFPageReference?
+    public var canvasSize: CGSize { pdf?.canvasSize ?? Self.size }
 
-    public init(paper: Paper = .lined, strokes: [InkStroke] = [], objects: [PageObject] = []) {
+    public init(paper: Paper = .lined, strokes: [InkStroke] = [], objects: [PageObject] = [],
+                pdf: PDFPageReference? = nil) {
         id = UUID()
         self.paper = paper
         self.strokes = strokes
         self.objects = objects
+        self.pdf = pdf
     }
 
     public init(from decoder: Decoder) throws {
@@ -24,6 +53,7 @@ public struct InkPage: Identifiable, Equatable, Codable, Sendable {
         id = try container.decode(UUID.self, forKey: .id)
         paper = try container.decode(Paper.self, forKey: .paper)
         strokes = try container.decode([InkStroke].self, forKey: .strokes)
+        pdf = try container.decodeIfPresent(PDFPageReference.self, forKey: .pdf)
         // Older notebooks only have strokes.
         objects = try container.decodeIfPresent([PageObject].self, forKey: .objects) ?? []
     }

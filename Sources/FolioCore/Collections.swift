@@ -43,7 +43,8 @@ public enum NoteOrder: String, CaseIterable {
 extension FolioNote {
     fileprivate func hasDrawingText(matching query: String) -> Bool {
         drawingPages?.contains { page in
-            page.objects.contains { item in item.text?.localizedStandardContains(query) == true }
+            page.pdf?.fileName.localizedStandardContains(query) == true ||
+                page.objects.contains { item in item.text?.localizedStandardContains(query) == true }
         } ?? false
     }
 
@@ -54,6 +55,7 @@ extension FolioNote {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { return String(text.prefix(80).prefix(while: { !$0.isNewline })) }
         if body.utf16.contains(0xFFFC) { return "Image note" }
+        if let name = drawingPages?.first(where: { $0.pdf != nil })?.pdf?.fileName { return name }
         return drawingPages == nil ? "Untitled" : "Drawing"
     }
 

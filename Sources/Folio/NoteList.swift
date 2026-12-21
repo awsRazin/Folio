@@ -122,6 +122,9 @@ private struct NoteRow: View {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty { return text }
         if EditorController.hasImages(note) { return "Image attachment" }
+        if let pages = note.drawingPages, pages.contains(where: { $0.pdf != nil }) {
+            return "PDF · " + String(pages.count) + (pages.count == 1 ? " page" : " pages")
+        }
         return note.drawingPages == nil ? "No additional text" : "Handwritten note"
     }
 
@@ -147,7 +150,10 @@ private struct NoteRow: View {
                         Image(systemName: "photo").foregroundStyle(Color.clay).font(.system(size: 12))
                             .accessibilityLabel("Contains images")
                     }
-                    if note.drawingPages != nil {
+                    if note.drawingPages?.contains(where: { $0.pdf != nil }) == true {
+                        Image(systemName: "doc.richtext").foregroundStyle(Color.clay).font(.system(size: 12))
+                            .accessibilityLabel("Contains PDF")
+                    } else if note.drawingPages != nil {
                         Image(systemName: "pencil.tip").foregroundStyle(Color.clay).font(.system(size: 12))
                             .accessibilityLabel("Contains handwriting")
                     }

@@ -8,7 +8,8 @@ let package = Package(
     targets: [
         .target(name: "FolioCore"),
         .executableTarget(name: "Folio", dependencies: ["FolioCore"]),
-        .testTarget(name: "FolioCoreTests", dependencies: ["FolioCore"])
+        .testTarget(name: "FolioCoreTests", dependencies: ["FolioCore"]),
+        .testTarget(name: "FolioTests", dependencies: ["Folio", "FolioCore"])
     ],
     swiftLanguageModes: [.v5]
 )
