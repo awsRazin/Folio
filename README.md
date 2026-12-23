@@ -5,13 +5,14 @@
 <h1 align="center">Folio</h1>
 
 <p align="center">
-  An offline notebook for Mac, Windows and Android tablets.<br>
+  An offline notebook for Mac, Windows, iPad and Android tablets.<br>
   Type notes, sketch ideas, annotate PDFs and teach with a laser pointer.
 </p>
 
 <p align="center">
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg"><strong>Download for Mac</strong></a> ·
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe"><strong>Download for Windows</strong></a> ·
+  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa"><strong>iPad IPA for personal signing</strong></a> ·
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk"><strong>Download Android APK</strong></a>
 </p>
 
@@ -23,9 +24,10 @@
 | --- | --- | --- |
 | Mac | [Folio.dmg](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) | macOS 14 or later, Apple silicon or Intel |
 | Windows | [Folio-Windows-Setup.exe](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe) | Windows 10 version 1809 or later, or Windows 11, x64 |
+| iPad | [Folio-iPad.ipa](https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa) | iPadOS 16 or later. [Personal signing required](#ipad) |
 | Android | [Folio-Android.apk](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk) | Android 7.0 or later, ARM or x86-64 |
 
-Each device keeps its own library. Folio works without an account or an internet connection. Notes do not sync across devices. Export a marked-up PDF to share slides, or save typed notes as RTF or plain text.
+Each device keeps its own library. Once installed, Folio works offline without a Folio account. Notes do not sync across devices. Export a marked-up PDF to share slides, or save typed notes as RTF or plain text.
 
 ### Windows
 
@@ -35,13 +37,21 @@ Each device keeps its own library. Folio works without an account or an internet
 
 See the [Windows guide and source](https://github.com/awsRazin/Folio/tree/main/Folio-Windows) for keyboard shortcuts and build instructions.
 
+### iPad
+
+**The IPA requires personal signing.** Downloading it in Safari saves the file. To run it, use [the iPad installation guide](https://github.com/awsRazin/Folio/tree/main/Folio-iPad#install-with-a-mac-and-altstore-classic) with AltStore Classic and a Mac, or build and sign the source with Xcode.
+
+Once AltStore Classic is set up, download [Folio-iPad.ipa](https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa) to Files, open **AltStore → My Apps → +** and choose the IPA. Keep AltServer available and refresh within seven days when using a free Apple Account. [Verify the IPA](https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa.sha256).
+
+Use **Apple Pencil only for ink** to rest your hand on the page. Drag a picture or PDF from Files, add handwritten notes and use the laser while presenting. Choose **Export → Back up library** before removing the app.
+
 ### Android tablets
 
 Download the APK on the tablet, open it from **Downloads** and tap **Install**. If prompted, allow that file manager to install apps for this installation. You can turn the permission off afterward. [Check the Android download](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk.sha256). Export important notes before uninstalling the app.
 
-### Your first class on Windows or Android
+### Your first class on iPad, Windows or Android
 
-1. Choose **Import PDF** beside the library title to open slides in a new note. On Windows, you can also press **Ctrl+O**.
+1. Choose **Import PDF** beside the library title to open slides in a new note. Use **⌘O** on iPad or **Ctrl+O** on Windows.
 2. Write or highlight over the slides. Use the wand to turn a rough stroke into a line, shape or sine wave. Add pictures, stickers or text, then use **Select** to move and resize them.
 3. Switch to focus mode and use the laser to point things out. The trail fades as you present. Use the share menu to save an **Annotated PDF** with your marks. The original slides stay unchanged.
 
