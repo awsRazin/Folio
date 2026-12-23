@@ -1,6 +1,7 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <winrt/base.h>
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -21,38 +22,39 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     }
     return EXIT_SUCCESS;
   }
-  // Initialize COM, so that it is available for use in the library and/or
-  // plugins.
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  // Tear down the Flutter engine before releasing Windows Runtime services.
+  winrt::init_apartment(winrt::apartment_type::single_threaded);
+  {
+    flutter::DartProject project(L"data");
 
-  flutter::DartProject project(L"data");
+    std::vector<std::string> command_line_arguments =
+        GetCommandLineArguments();
 
-  std::vector<std::string> command_line_arguments =
-      GetCommandLineArguments();
+    project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
-  project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+    FlutterWindow window(project);
+    Win32Window::Point origin(10, 10);
+    RECT area{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+    const double scale = GetDpiForSystem() / 96.0;
+    const int width = static_cast<int>((area.right - area.left) / scale) - 30;
+    const int height = static_cast<int>((area.bottom - area.top) / scale) - 40;
+    Win32Window::Size size(width > 0 && width < 1280 ? width : 1280,
+                           height > 0 && height < 800 ? height : 800);
+    if (!window.Create(L"Folio", origin, size)) {
+      return EXIT_FAILURE;
+    }
+    window.SetQuitOnClose(true);
 
-  FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  RECT area{};
-  SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
-  const double scale = GetDpiForSystem() / 96.0;
-  const int width = static_cast<int>((area.right - area.left) / scale) - 30;
-  const int height = static_cast<int>((area.bottom - area.top) / scale) - 40;
-  Win32Window::Size size(width > 0 && width < 1280 ? width : 1280,
-                         height > 0 && height < 800 ? height : 800);
-  if (!window.Create(L"Folio", origin, size)) {
-    return EXIT_FAILURE;
+    ::MSG msg;
+    while (::GetMessage(&msg, nullptr, 0, 0)) {
+      ::TranslateMessage(&msg);
+      ::DispatchMessage(&msg);
+    }
+
   }
-  window.SetQuitOnClose(true);
-
-  ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
-    ::TranslateMessage(&msg);
-    ::DispatchMessage(&msg);
-  }
-
-  ::CoUninitialize();
+  winrt::clear_factory_cache();
+  winrt::uninit_apartment();
   if (running) CloseHandle(running);
   return EXIT_SUCCESS;
 }

@@ -39,6 +39,15 @@ jobs:
         run: |
           $setup = Start-Process .\dist\Folio-Windows-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
           if ($setup.ExitCode -ne 0) { throw "Installer failed $($setup.ExitCode)" }
+          $exe = "$env:LOCALAPPDATA\Programs\Folio\folio.exe"
+          $blank = Start-Process $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(40)
+          while (!$blank.MainWindowHandle -and !$blank.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 250
+            $blank.Refresh()
+          }
+          if (!$blank.CloseMainWindow() -or !$blank.WaitForExit(30000)) { throw 'First close failed' }
+          Write-Host "Notebook exit code $($blank.ExitCode)"
           $log = "$env:LOCALAPPDATA\Folio\windows-test.log"
           $app = Start-Process "$env:LOCALAPPDATA\Programs\Folio\folio.exe" -ArgumentList '--smoke-test' -PassThru
           $limit = (Get-Date).AddSeconds(90)
@@ -52,9 +61,14 @@ jobs:
           $app.Refresh()
           if (!$app.CloseMainWindow()) { throw 'Unable to close Folio' }
           if (!$app.WaitForExit(30000)) { throw 'Shutdown timed out' }
-          if ($app.ExitCode -ne 0) { throw "Shutdown failed $($app.ExitCode)" }
+          Write-Host "PDF exit code $($app.ExitCode)"
           $library = Get-ChildItem "$env:TEMP\folio-test-*\folio.json" | Select-Object -First 1
           if (!$library -or !(Get-Content $library.FullName -Raw | ConvertFrom-Json).notes.Count) { throw 'Autosave failed' }
+          if ($app.ExitCode -ne 0 -or $blank.ExitCode -ne 0) { throw 'Windows shutdown failed' }
+      - name: Read application error details on failure
+        if: failure()
+        run: |
+          Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001} -MaxEvents 8 -ErrorAction SilentlyContinue | Where-Object Message -Match 'folio.exe' | Format-List Message
       - uses: actions/upload-artifact@v6
         with:
           name: Folio-Windows
