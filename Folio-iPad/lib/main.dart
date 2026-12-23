@@ -269,7 +269,7 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
   final deskKey = GlobalKey<DeskState>();
   int theme = 0;
   String collection = 'All notes';
-  bool focus = false, busy = false, failed = false;
+  bool focus = false, busy = false, failed = false, movingNote = false;
   Timer? timer;
   File get library => File('$home/folio.json');
   File get backup => File('$home/folio.previous.json');
@@ -443,9 +443,9 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
     timer = Timer(const Duration(milliseconds: 350), save);
   }
 
-  void save() {
+  bool save() {
     timer?.cancel();
-    if (failed) return;
+    if (failed) return false;
     try {
       final temp = File('$home/folio.next');
       temp.writeAsStringSync(
@@ -459,8 +459,10 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
       );
       if (library.existsSync()) library.renameSync(backup.path);
       temp.renameSync(library.path);
+      return true;
     } catch (e) {
       toast('Unable to save changes. Check available storage.');
+      return false;
     }
   }
 
@@ -533,6 +535,24 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
 
   Future<void> export(String kind) async {
     if (busy) return;
+    if (kind == 'Back up library') {
+      if (!save()) return;
+      setState(() => busy = true);
+      try {
+        if (await files.invokeMethod<bool>('save', {
+              'title': 'Folio Backup',
+              'path': home,
+            }) ==
+            true) {
+          toast('Library backup saved.');
+        }
+      } catch (e) {
+        toast('Backup failed. $e');
+      } finally {
+        if (mounted) setState(() => busy = false);
+      }
+      return;
+    }
     final note = Note.read(jsonDecode(jsonEncode(active)));
     final path = '$home/out-${DateTime.now().microsecondsSinceEpoch}';
     final file = File(path);
@@ -606,6 +626,30 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
       TextSelection.collapsed(offset: pos + 1),
     );
   }
+
+  Widget folderTargets() => Material(
+    color: Theme.of(context).colorScheme.surface,
+    child: ListView(
+      padding: const EdgeInsets.all(8),
+      children: [
+        const ListTile(title: Text('Drop in a folder')),
+        for (final folder in ['All notes', ...folders])
+          DragTarget<Note>(
+            onAcceptWithDetails: (details) {
+              details.data.folder = folder == 'All notes' ? '' : folder;
+              changed(touch: false);
+              toast('Moved to $folder');
+            },
+            builder: (context, hovering, rejected) => ListTile(
+              selected: hovering.isNotEmpty,
+              selectedTileColor: clay.withValues(alpha: .18),
+              leading: const Icon(Icons.folder_outlined),
+              title: Text(folder),
+            ),
+          ),
+      ],
+    ),
+  );
 
   Widget drawer(BuildContext context) {
     final filtered =
@@ -749,52 +793,90 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
           ),
           const Divider(height: 1),
           Expanded(
-            child: filtered.isEmpty
-                ? const Center(child: Text('No notes here'))
-                : ListView.builder(
-                    padding: const EdgeInsets.all(9),
-                    itemCount: filtered.length,
-                    itemBuilder: (_, i) {
-                      final n = filtered[i];
-                      final preview = n.plain.replaceAll('\n', ' ').trim();
-                      final tile = ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 3,
-                        ),
-                        selected: n == active,
-                        selectedTileColor: clay.withValues(alpha: .13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        onTap: () => open(n),
-                        title: Text(
-                          n.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          preview.isEmpty
-                              ? '${n.pages.length} drawing page(s)'
-                              : preview,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: n.star || n.pin
-                            ? Icon(
-                                n.pin ? Icons.push_pin : Icons.star,
-                                size: 17,
-                                color: clay,
-                              )
-                            : null,
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: tile,
-                      );
-                    },
-                  ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                filtered.isEmpty
+                    ? const Center(child: Text('No notes here'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(9),
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final n = filtered[i];
+                          final preview = n.plain.replaceAll('\n', ' ').trim();
+                          final tile = ListTile(
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 3,
+                            ),
+                            selected: n == active,
+                            selectedTileColor: clay.withValues(alpha: .13),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            onTap: () => open(n),
+                            title: Text(
+                              n.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            subtitle: Text(
+                              preview.isEmpty
+                                  ? '${n.pages.length} drawing page(s)'
+                                  : preview,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: n.star || n.pin
+                                ? Icon(
+                                    n.pin ? Icons.push_pin : Icons.star,
+                                    size: 17,
+                                    color: clay,
+                                  )
+                                : null,
+                          );
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: n.trash
+                                ? tile
+                                : LongPressDraggable<Note>(
+                                    data: n,
+                                    maxSimultaneousDrags: 1,
+                                    onDragStarted: () =>
+                                        setState(() => movingNote = true),
+                                    onDragEnd: (_) {
+                                      if (mounted) {
+                                        setState(() => movingNote = false);
+                                      }
+                                    },
+                                    feedback: Material(
+                                      elevation: 5,
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: SizedBox(
+                                        width: 195,
+                                        child: ListTile(
+                                          leading: const Icon(
+                                            Icons.description_outlined,
+                                          ),
+                                          title: Text(
+                                            n.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    child: tile,
+                                  ),
+                          );
+                        },
+                      ),
+                if (movingNote) folderTargets(),
+              ],
+            ),
           ),
           if (MediaQuery.sizeOf(context).height > 650 &&
               MediaQuery.viewInsetsOf(context).bottom == 0)
@@ -1006,6 +1088,7 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
                             'Annotated PDF',
                             'Plain text',
                             'Rich text',
+                            'Back up library',
                           ], export),
                           menu('Note options', Icons.more_horiz, [
                             active.pin ? 'Unpin' : 'Pin',

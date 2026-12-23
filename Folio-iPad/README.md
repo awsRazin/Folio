@@ -16,7 +16,7 @@ The [SHA-256 file](https://github.com/awsRazin/Folio/releases/download/v1.3/Foli
 
 ## Take notes
 
-- Tap the pencil beside Folio to start a note. Organize notes with folders, pins, favorites, search and Trash. Use the appearance menu for light, dark or system colors.
+- Tap the pencil beside Folio to start a note. Organize notes with folders, pins, favorites, search and Trash. Long-press a note and drag it onto a folder. Use the appearance menu for light, dark or system colors.
 - Format text, checklists, headings and lists. Use **Insert** for photos, files, pasted images, shapes or stickers. Choose **Draw** for freely movable objects, pen strokes, highlights and text boxes. Swipe along a toolbar to see more controls.
 - Turn on **Apple Pencil only for ink** to ignore finger strokes. Pressure sensitivity depends on the Pencil model. Use **Pan** for moving and pinching the paper.
 - Draw a line, circle, ellipse, square, rectangle, triangle, diamond or sine wave with the wand enabled. Choose **Keep sketch** to undo recognition. Adjust wave cycles or add an arrow or star from Shapes.
@@ -24,6 +24,7 @@ The [SHA-256 file](https://github.com/awsRazin/Folio/releases/download/v1.3/Foli
 - Use **Import PDF** for a new note, or import from the page toolbar to insert slides into a drawing. You can also drop a PDF or picture from Files. Use an unlocked PDF that permits copying and commenting.
 - Write over the slides, enter focus mode and choose the laser. Turn pages without leaving laser mode. The trail fades and stays out of exports.
 - Export drawing pages as a flattened annotated PDF. Export typed notes separately as plain text, RTF or RTFD with attached images. The original PDF stays unchanged.
+- Choose **Export → Back up library** to save the full library folder to Files. Keep that folder intact. This is a file backup. Folio does not currently offer a one-tap restore.
 
 ## Keyboard
 
