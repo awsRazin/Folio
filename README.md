@@ -5,22 +5,51 @@
 <h1 align="center">Folio</h1>
 
 <p align="center">
-  A native Mac notebook for typed notes, handwriting, sketches, and PDF annotations.<br>
-  Works offline and saves everything on your Mac.
+  An offline notebook for Mac, Windows and Android tablets.<br>
+  Type notes, sketch ideas, annotate PDFs and teach with a laser pointer.
 </p>
 
 <p align="center">
-  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg"><strong>Download Folio for Mac</strong></a> ·
-  <a href="INSTALL.md">Installation guide</a> ·
-  <a href="#your-first-note">First note</a> ·
-  <a href="#handwriting-and-drawing">Drawing tools</a> ·
-  <a href="#teaching-with-a-pdf">PDFs</a> ·
-  <a href="#keyboard-shortcuts">Shortcuts</a>
+  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg"><strong>Download for Mac</strong></a> ·
+  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe"><strong>Download for Windows</strong></a> ·
+  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk"><strong>Download Android APK</strong></a>
 </p>
 
 ![Folio in Draw mode with a mountain sketch, a highlighted river, and stickers on dotted paper](docs/images/drawing.png)
 
-## Install on macOS
+## Get Folio 1.3
+
+| Platform | Download | Requirements |
+| --- | --- | --- |
+| Mac | [Folio.dmg](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) | macOS 14 or later, Apple silicon or Intel |
+| Windows | [Folio-Windows-Setup.exe](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe) | Windows 10 version 1809 or later, or Windows 11, x64 |
+| Android | [Folio-Android.apk](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk) | Android 7.0 or later, ARM or x86-64 |
+
+Each device keeps its own library. Folio works without an account or an internet connection. Notes do not sync across devices. Export a marked-up PDF to share slides, or save typed notes as RTF or plain text.
+
+### Windows
+
+1. Download the installer and its [SHA-256 checksum](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe.sha256). This installer is unsigned, so Windows may show an unknown publisher warning.
+2. In PowerShell, run `Get-FileHash "$HOME\Downloads\Folio-Windows-Setup.exe"`. Compare the hash with the checksum before opening the file. Stop if they differ.
+3. Run **Folio-Windows-Setup.exe** and open **Folio** from Start. To back up your notes, close the app and copy the entire `%LOCALAPPDATA%\Folio` folder.
+
+See the [Windows guide and source](https://github.com/awsRazin/Folio/tree/main/Folio-Windows) for keyboard shortcuts and build instructions.
+
+### Android tablets
+
+Download the APK on the tablet, open it from **Downloads** and tap **Install**. If prompted, allow that file manager to install apps for this installation. You can turn the permission off afterward. [Check the Android download](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk.sha256). Export important notes before uninstalling the app.
+
+### Your first class on Windows or Android
+
+1. Choose **Import PDF** beside the library title to open slides in a new note. On Windows, you can also press **Ctrl+O**.
+2. Write or highlight over the slides. Use the wand to turn a rough stroke into a line, shape or sine wave. Add pictures, stickers or text, then use **Select** to move and resize them.
+3. Switch to focus mode and use the laser to point things out. The trail fades as you present. Use the share menu to save an **Annotated PDF** with your marks. The original slides stay unchanged.
+
+## Mac guide
+
+The screenshots and shortcuts below show the Mac edition.
+
+### Install on macOS
 
 Folio runs on **macOS 14 Sonoma or later** on Apple silicon and Intel Macs.
 
@@ -128,7 +157,7 @@ Folio has no account requirement, cloud sync, or app-level encryption. To make a
 
 ## Development
 
-Folio uses SwiftUI, AppKit, and Core Graphics. The Swift package has no third-party dependencies. Run the test suite from the project root.
+The Mac app uses SwiftUI, AppKit, and Core Graphics. The Swift package has no third-party dependencies. Run the test suite from the project root.
 
 ```sh
 ./scripts/swiftpm test
@@ -140,4 +169,4 @@ Folio uses SwiftUI, AppKit, and Core Graphics. The Swift package has no third-pa
 - [Tests/FolioTests](Tests/FolioTests) covers PDF insertion, presentation mode, and annotated exports.
 - [Artwork](Artwork) contains the scripts for the app icon and sidebar landscape. Regenerate them with `swift Artwork/DrawIcon.swift` and `swift Artwork/DrawLandscape.swift`.
 
-Found a bug? [Open an issue](https://github.com/awsRazin/Folio/issues/new) with your macOS version, steps to reproduce it, and what you expected. Use sample notes in any screenshots.
+Found a bug? [Open an issue](https://github.com/awsRazin/Folio/issues/new) with your operating system and version, steps to reproduce it, and what you expected. Use sample notes in any screenshots.
