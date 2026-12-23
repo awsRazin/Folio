@@ -8,8 +8,8 @@ test -f "$app/Runner"
 test ! -e "$app/embedded.mobileprovision"
 test "$(/usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily:0' "$app/Info.plist")" = 2
 test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.awsrazin.folio.ipad
-lipo -verify_arch arm64 "$app/Runner"
-lipo -verify_arch arm64 "$app/Frameworks/App.framework/App"
+lipo "$app/Runner" -verify_arch arm64
+lipo "$app/Frameworks/App.framework/App" -verify_arch arm64
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/Payload" dist
