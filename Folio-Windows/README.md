@@ -1,6 +1,6 @@
 # Folio for Windows
 
-Folio keeps writing, sketches and annotated slides in the same notebook. This standalone Flutter project uses the Windows PDF renderer, file dialogs and clipboard. It runs on x64 Windows 10 (version 1809 or later) or Windows 11.
+Folio keeps writing, sketches and annotated slides in the same notebook. This standalone Flutter project uses PDFium to render slides and native Windows file dialogs and clipboard integration. It runs on x64 Windows 10 (version 1809 or later) or Windows 11.
 
 ## Install
 
@@ -30,4 +30,4 @@ flutter test
 flutter build windows --release
 ```
 
-The [Windows workflow](../.github/workflows/windows.yml) copies the x64 Visual C++ runtime into the build, runs Inno Setup and tests the installed app with a PDF round trip. The installer is written to `dist`.
+CMake downloads a checksum-pinned x64 PDFium build with its licenses. The [Windows workflow](https://github.com/awsRazin/Folio/blob/main/.github/workflows/windows.yml) copies the x64 Visual C++ runtime into the build, runs Inno Setup and tests the installed app with a PDF round trip. The installer is written to `dist`.

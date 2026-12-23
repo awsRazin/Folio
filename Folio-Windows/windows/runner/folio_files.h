@@ -6,3 +6,4 @@
 using FileChannel = flutter::MethodChannel<flutter::EncodableValue>;
 std::unique_ptr<FileChannel> RegisterFiles(flutter::BinaryMessenger* messenger, HWND owner);
 void ReceiveDrop(FileChannel& channel, WPARAM drop);
+void CloseFiles(HWND owner);\n

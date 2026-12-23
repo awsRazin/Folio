@@ -42,7 +42,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   if (flutter_controller_) {
-    files_.reset();
+    if (files_) CloseFiles(GetHandle());\n    files_.reset();
     flutter_controller_ = nullptr;
   }
 

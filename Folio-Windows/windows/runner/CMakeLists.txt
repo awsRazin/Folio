@@ -40,3 +40,16 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)
+
+# Use the non-V8 PDFium build and verify its archive before linking.
+include(FetchContent)
+FetchContent_Declare(pdfium_binary
+  URL "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8230/pdfium-win-x64.tgz"
+  URL_HASH SHA256=87e9e231c61305fb571cd18e2fa19f9d95a2f3604bd2214a82153da9bfaebdfa
+)
+FetchContent_MakeAvailable(pdfium_binary)
+target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${pdfium_binary_SOURCE_DIR}/include")
+target_link_libraries(${BINARY_NAME} PRIVATE "${pdfium_binary_SOURCE_DIR}/lib/pdfium.dll.lib")
+install(FILES "${pdfium_binary_SOURCE_DIR}/bin/pdfium.dll" DESTINATION "." COMPONENT Runtime)
+install(FILES "${pdfium_binary_SOURCE_DIR}/LICENSE" DESTINATION "pdfium" COMPONENT Runtime)
+install(DIRECTORY "${pdfium_binary_SOURCE_DIR}/licenses" DESTINATION "pdfium" COMPONENT Runtime)

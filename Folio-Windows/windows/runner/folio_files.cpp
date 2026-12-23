@@ -2,10 +2,13 @@
 
 #include <commdlg.h>
 #include <shlobj.h>
-#include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.Data.Pdf.h>
-#include <winrt/Windows.Storage.h>
-#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/base.h>
+#include <fpdfview.h>
+#include <cpp/fpdf_scopers.h>
+#include <mutex>
+#include <future>
+#include <list>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <algorithm>
@@ -16,9 +19,6 @@ namespace fs = std::filesystem;
 using Value = flutter::EncodableValue;
 using Map = flutter::EncodableMap;
 using Result = std::unique_ptr<flutter::MethodResult<Value>>;
-using namespace winrt::Windows::Data::Pdf;
-using namespace winrt::Windows::Storage::Streams;
-
 fs::path Library() {
   PWSTR folder = nullptr;
   winrt::check_hresult(SHGetKnownFolderPath(FOLDERID_LocalAppData, KF_FLAG_CREATE, nullptr, &folder));
@@ -118,10 +118,32 @@ Value Paste(HWND owner) {
   return Value(Map{{Value("name"), Value(dest.filename().string())}});
 }
 
-PdfDocument OpenPdf(const fs::path& path) {
-  auto file = winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(path.wstring()).get();
-  return PdfDocument::LoadFromFileAsync(file).get();
-}
+// PDFium is single threaded. The file bytes must outlive the document.
+std::mutex pdf_lock;
+struct Pdf {
+  std::unique_lock<std::mutex> lock{pdf_lock};
+  std::vector<uint8_t> bytes;
+  ScopedFPDFDocument doc;
+  explicit Pdf(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    file.exceptions(std::ios::failbit | std::ios::badbit);
+    const auto length = static_cast<std::streamsize>(file.tellg());
+    if (length <= 0) throw std::runtime_error("Empty PDF.");
+    bytes.resize(static_cast<size_t>(length));
+    file.seekg(0);
+    file.read(reinterpret_cast<char*>(bytes.data()), length);
+    doc.reset(FPDF_LoadMemDocument64(bytes.data(), bytes.size(), nullptr));
+    if (!doc) throw std::runtime_error("Choose a readable, unlocked PDF.");
+  }
+
+  FS_SIZEF Size(int index) const {
+    FS_SIZEF size{};
+    if (!FPDF_GetPageSizeByIndexF(doc.get(), index, &size) ||
+        !std::isfinite(size.width) || !std::isfinite(size.height) ||
+        size.width <= 0 || size.height <= 0) throw std::runtime_error("Invalid PDF page.");
+    return size;
+  }
+};
 
 Value Import(const fs::path& source) {
   const auto ext = source.extension().wstring();
@@ -139,14 +161,12 @@ Value Import(const fs::path& source) {
     Map data{{Value("name"), Value(path.filename().string())},
              {Value("title"), Value(winrt::to_string(source.filename().wstring()))}};
     if (pdf) {
-      auto doc = OpenPdf(path);
+      Pdf pdf_file(path);
       flutter::EncodableList ratios;
-      for (uint32_t i=0; i<doc.PageCount(); ++i) {
-        auto page = doc.GetPage(i);
-        auto size = page.Size();
-        page.Close();
-        if (size.Width <= 0 || size.Height <= 0) throw std::runtime_error("Invalid page.");
-        ratios.emplace_back(double(size.Height)/size.Width);
+      const int count = FPDF_GetPageCount(pdf_file.doc.get());
+      for (int i = 0; i < count; ++i) {
+        const auto size = pdf_file.Size(i);
+        ratios.emplace_back(double(size.height)/size.width);
       }
       if (ratios.empty()) throw std::runtime_error("Empty PDF.");
       data.emplace(Value("ratios"), Value(ratios));
@@ -162,52 +182,82 @@ Value Import(const fs::path& source) {
 Value Render(const Map& args) {
   const fs::path name(Arg(args,"name"));
   if (name != name.filename() || name.extension() != ".pdf") throw std::runtime_error("Invalid PDF name.");
-  auto doc = OpenPdf(Library() / name);
-  auto page = doc.GetPage(std::get<int32_t>(args.at(Value("page"))));
-  const auto size = page.Size();
-  InMemoryRandomAccessStream stream;
-  PdfPageRenderOptions options;
-  const double scale = 2400.0 / std::max(size.Width, size.Height);
-  options.DestinationWidth(std::max(1u, static_cast<uint32_t>(size.Width * scale)));
-  options.DestinationHeight(std::max(1u, static_cast<uint32_t>(size.Height * scale)));
-  page.RenderToStreamAsync(stream, options).get();
-  page.Close();
-  DataReader reader(stream.GetInputStreamAt(0));
-  auto count = static_cast<uint32_t>(stream.Size());
-  std::vector<uint8_t> bytes(reader.LoadAsync(count).get());
-  reader.ReadBytes(winrt::array_view<uint8_t>(bytes));
-  return Value(bytes);
+  Pdf pdf(Library() / name);
+  const int index = std::get<int32_t>(args.at(Value("page")));
+  auto size = pdf.Size(index);
+  ScopedFPDFPage page(FPDF_LoadPage(pdf.doc.get(), index));
+  if (!page) throw std::runtime_error("Page unavailable.");
+  const double scale = 2400.0 / std::max(size.width, size.height);
+  const int width = std::max(1, static_cast<int>(size.width * scale));
+  const int height = std::max(1, static_cast<int>(size.height * scale));
+  ScopedFPDFBitmap bitmap(FPDFBitmap_Create(width, height, 0));
+  if (!bitmap) throw std::runtime_error("Cannot allocate PDF bitmap.");
+  FPDFBitmap_FillRect(bitmap.get(), 0, 0, width, height, 0xffffffff);
+  FPDF_RenderPageBitmap(bitmap.get(), page.get(), 0, 0, width, height, 0, FPDF_ANNOT);
+  BITMAPINFOHEADER info{};
+  info.biSize = sizeof(info);
+  info.biWidth = width;
+  info.biHeight = -height;  // PDFium supplies top-down BGRX rows.
+  info.biPlanes = 1;
+  info.biBitCount = 32;
+  BITMAPFILEHEADER header{};
+  header.bfType = 0x4d42;
+  header.bfOffBits = sizeof(header) + sizeof(info);
+  header.bfSize = header.bfOffBits + 4 * width * height;
+  std::vector<uint8_t> bytes(header.bfSize);
+  memcpy(bytes.data(), &header, sizeof(header));
+  memcpy(bytes.data() + sizeof(header), &info, sizeof(info));
+  auto pixels = static_cast<uint8_t*>(FPDFBitmap_GetBuffer(bitmap.get()));
+  const int stride = FPDFBitmap_GetStride(bitmap.get());
+  for (int y=0; y<height; ++y) {
+    memcpy(bytes.data()+header.bfOffBits+y*width*4, pixels+y*stride, width*4);
+  }
+  return Value(std::move(bytes));
 }
 
-// WinRT blocking waits belong on a worker. Flutter replies belong on the UI thread.
-winrt::fire_and_forget Process(std::string method, Map args, fs::path path, Result result) {
-  winrt::apartment_context ui;
-  co_await winrt::resume_background();
-  Value value;
-  std::string error;
-  try {
-    if (method == "render") {
-      value = Render(args);
-    } else if (method == "save") {
-      fs::copy_file(winrt::to_hstring(Arg(args,"path")).c_str(), path, fs::copy_options::overwrite_existing);
-      value = Value(true);
-    } else {
-      value = Import(path);
+struct Job {
+  std::future<Value> work;
+  Result reply;
+};
+std::list<Job> pending;
+constexpr UINT_PTR file_timer = 0x46A1;
+
+// Keep all channel operations on Flutter's platform thread.
+void CALLBACK Collect(HWND hwnd, UINT, UINT_PTR timer, DWORD) {
+  for (auto it=pending.begin(); it!=pending.end();) {
+    if (it->work.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      ++it;
+      continue;
     }
-  } catch (const winrt::hresult_error& e) {
-    error = winrt::to_string(e.message());
-    if (error.empty()) error = "Unable to open the document.";
-  } catch (const std::exception& e) {
-    error = e.what();
+    auto job = std::move(*it);
+    it = pending.erase(it);
+    try {
+      job.reply->Success(job.work.get());
+    } catch (const std::exception& e) {
+      job.reply->Error("files", e.what());
+    } catch (...) {
+      job.reply->Error("files", "Unable to open the file.");
+    }
   }
-  co_await ui;
-  if (error.empty()) result->Success(value);
-  else result->Error("files", error);
+  if (pending.empty()) KillTimer(hwnd, timer);
+}
+
+void Process(HWND owner, std::string method, Map args, fs::path path, Result result) {
+  auto work = std::async(std::launch::async, [method, args=std::move(args), path]() {
+    if (method == "render") return Render(args);
+    if (method == "save") {
+      fs::copy_file(winrt::to_hstring(Arg(args,"path")).c_str(), path, fs::copy_options::overwrite_existing);
+      return Value(true);
+    }
+    return Import(path);
+  });
+  pending.push_back(Job{std::move(work), std::move(result)});
+  SetTimer(owner, file_timer, 15, Collect);
 }
 }  // namespace
 
 std::unique_ptr<FileChannel> RegisterFiles(flutter::BinaryMessenger* messenger, HWND owner) {
-  auto channel = std::make_unique<FileChannel>(messenger, "folio/files",
+  FPDF_InitLibrary();\n  auto channel = std::make_unique<FileChannel>(messenger, "folio/files",
       &flutter::StandardMethodCodec::GetInstance());
   channel->SetMethodCallHandler([owner](const flutter::MethodCall<Value>& call, Result result) {
     try {
@@ -225,7 +275,7 @@ std::unique_ptr<FileChannel> RegisterFiles(flutter::BinaryMessenger* messenger, 
           path = Dialog(owner, args, method == "save");
           if (path.empty()) { result->Success(); return; }
         }
-        Process(method, std::move(args), path, std::move(result));
+        Process(owner, method, std::move(args), path, std::move(result));
       } else {
         result->NotImplemented();
       }
@@ -243,4 +293,11 @@ void ReceiveDrop(FileChannel& channel, WPARAM drop) {
   const auto count = DragQueryFileW(handle, 0, path, 32768);
   DragFinish(handle);
   if (count) channel.InvokeMethod("drop", std::make_unique<Value>(winrt::to_string(path)));
+}
+
+void CloseFiles(HWND owner) {
+  if (owner) KillTimer(owner, file_timer);
+  for (auto& job : pending) job.work.wait();
+  pending.clear();
+  FPDF_DestroyLibrary();
 }
