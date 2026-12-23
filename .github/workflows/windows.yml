@@ -42,10 +42,13 @@ jobs:
           $exe = "$env:LOCALAPPDATA\Programs\Folio\folio.exe"
           $blank = Start-Process $exe -PassThru
           $deadline = (Get-Date).AddSeconds(40)
-          while (!$blank.MainWindowHandle -and !$blank.HasExited -and (Get-Date) -lt $deadline) {
+          while ($blank.MainWindowHandle -eq [IntPtr]::Zero -and !$blank.HasExited -and (Get-Date) -lt $deadline) {
             Start-Sleep -Milliseconds 250
             $blank.Refresh()
           }
+          Start-Sleep -Seconds 2
+          $blank.Refresh()
+          Write-Host "First launch window $($blank.MainWindowHandle) $($blank.MainWindowTitle)"
           if (!$blank.CloseMainWindow() -or !$blank.WaitForExit(30000)) { throw 'First close failed' }
           Write-Host "Notebook exit code $($blank.ExitCode)"
           $log = "$env:LOCALAPPDATA\Folio\windows-test.log"
@@ -58,10 +61,12 @@ jobs:
           $message = Get-Content $log -Raw
           Write-Host $message
           if ($message -notlike 'PASS *') { throw 'PDF test failed' }
+          Start-Sleep -Seconds 1
           $app.Refresh()
           if (!$app.CloseMainWindow()) { throw 'Unable to close Folio' }
           if (!$app.WaitForExit(30000)) { throw 'Shutdown timed out' }
           Write-Host "PDF exit code $($app.ExitCode)"
+          Get-ChildItem "$env:TEMP\folio-test-*" -Directory | Select-Object -ExpandProperty FullName
           $library = Get-ChildItem "$env:TEMP\folio-test-*\folio.json" | Select-Object -First 1
           if (!$library -or !(Get-Content $library.FullName -Raw | ConvertFrom-Json).notes.Count) { throw 'Autosave failed' }
           if ($app.ExitCode -ne 0 -or $blank.ExitCode -ne 0) { throw 'Windows shutdown failed' }
