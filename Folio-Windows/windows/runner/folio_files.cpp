@@ -257,7 +257,8 @@ void Process(HWND owner, std::string method, Map args, fs::path path, Result res
 }  // namespace
 
 std::unique_ptr<FileChannel> RegisterFiles(flutter::BinaryMessenger* messenger, HWND owner) {
-  FPDF_InitLibrary();\n  auto channel = std::make_unique<FileChannel>(messenger, "folio/files",
+  FPDF_InitLibrary();
+  auto channel = std::make_unique<FileChannel>(messenger, "folio/files",
       &flutter::StandardMethodCodec::GetInstance());
   channel->SetMethodCallHandler([owner](const flutter::MethodCall<Value>& call, Result result) {
     try {
