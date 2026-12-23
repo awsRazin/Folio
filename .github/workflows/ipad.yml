@@ -1,0 +1,59 @@
+name: Folio for iPad
+on:
+  push:
+    branches: [ipad-build, main]
+    paths: ['Folio-iPad/**', '.github/workflows/ipad.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: Folio-iPad
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Prepare Flutter and Xcode
+        run: |
+          xcodebuild -version
+          pod --version
+          git clone --quiet --depth 1 --branch 3.38.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub lib test
+      - run: flutter test -r expanded --no-pub
+      - name: Build the arm64 device IPA for personal signing
+        run: bash build-ipad.sh
+      - name: Build the iPad simulator app
+        run: flutter build ios --simulator --debug --no-pub
+      - name: Verify iPad launch, PDF annotation and export
+        run: |
+          xcrun simctl list devices available
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; devices=json.load(sys.stdin)["devices"]; print(next(d["udid"] for r in sorted(devices, reverse=True) if "iOS-" in r for d in devices[r] if d["name"].startswith("iPad")))')
+          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
+          xcrun simctl bootstatus "$device" -b
+          bundle=com.awsrazin.folio.ipad
+          xcrun simctl install "$device" build/ios/iphonesimulator/Runner.app
+          xcrun simctl launch "$device" "$bundle" --folio-smoke-test
+          root="$(xcrun simctl get_app_container "$device" "$bundle" data)/Library/Application Support/Folio"
+          for n in {1..120}; do
+            if [[ -s "$root/simulator.log" ]]; then break; fi
+            sleep 1
+          done
+          cat "$root/simulator.log"
+          grep -q '^PASS' "$root/simulator.log"
+          test -s "$root/Annotated.pdf"
+          test -s "$root/folio.json"
+          xcrun simctl terminate "$device" "$bundle"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Folio-iPad
+          path: |
+            Folio-iPad/dist/Folio-iPad.ipa
+            Folio-iPad/dist/Folio-iPad.ipa.sha256
+          if-no-files-found: error
