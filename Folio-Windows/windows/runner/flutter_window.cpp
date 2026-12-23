@@ -1,6 +1,7 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <flutter/method_result_functions.h>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -54,6 +55,33 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Flush the editor's debounce timer before the engine sees WM_CLOSE.
+  constexpr UINT kFlushed = WM_APP + 114;
+  if (message == WM_CLOSE && files_) {
+    if (!closing_) {
+      closing_ = true;
+      using Value = flutter::EncodableValue;
+      auto reply = std::make_unique<flutter::MethodResultFunctions<Value>>(
+          [hwnd](const Value* value) {
+            const auto* ok = value ? std::get_if<bool>(value) : nullptr;
+            PostMessageW(hwnd, WM_APP + 114, ok && *ok, 0);
+          },
+          [hwnd](const std::string&, const std::string&, const Value*) {
+            PostMessageW(hwnd, WM_APP + 114, FALSE, 0);
+          },
+          [hwnd]() { PostMessageW(hwnd, WM_APP + 114, TRUE, 0); });
+      files_->InvokeMethod("flush", nullptr, std::move(reply));
+    }
+    return 0;
+  }
+  if (message == kFlushed && closing_) {
+    closing_ = false;
+    if (!wparam && MessageBoxW(hwnd, L"Folio could not save your latest edits. Close anyway?",
+        L"Folio", MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) != IDYES) return 0;
+    DestroyWindow(hwnd);
+    return 0;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

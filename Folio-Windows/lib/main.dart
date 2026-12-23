@@ -257,12 +257,13 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     files.setMethodCallHandler((call) async {
-      if (!mounted || busy) return;
+      if (call.method == 'flush') return save();
+      if (!mounted || busy) return null;
       if (call.method == 'dropError') {
         toast('Could not import the file.');
-        return;
+        return null;
       }
-      if (call.method != 'drop') return;
+      if (call.method != 'drop') return null;
       late final Json data;
       try {
         data = (await files.invokeMapMethod<String, dynamic>('import', {
@@ -270,9 +271,9 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
         }))!;
       } catch (e) {
         toast('Could not import the picture or PDF. $e');
-        return;
+        return null;
       }
-      if (!mounted || busy) return;
+      if (!mounted || busy) return null;
       final desk = deskKey.currentState;
       if (data.containsKey('ratios')) {
         if (desk != null) {
@@ -389,6 +390,7 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
           ? notes[selectedIndex]
           : notes.firstWhere((n) => !n.trash, orElse: () => notes.first),
     );
+    if (!failed && !library.existsSync()) save();
   }
 
   void bind(Note n) {
@@ -430,9 +432,9 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
     timer = Timer(const Duration(milliseconds: 350), save);
   }
 
-  void save() {
+  bool save() {
     timer?.cancel();
-    if (failed) return;
+    if (failed) return false;
     try {
       final temp = File('$home/folio.next');
       temp.writeAsStringSync(
@@ -446,8 +448,10 @@ class _FolioState extends State<Folio> with WidgetsBindingObserver {
       );
       if (library.existsSync()) library.renameSync(backup.path);
       temp.renameSync(library.path);
+      return true;
     } catch (e) {
       toast('Unable to save changes. Check available storage.');
+      return false;
     }
   }
 

@@ -67,7 +67,9 @@ jobs:
           if (!$app.WaitForExit(30000)) { throw 'Shutdown timed out' }
           Write-Host "PDF exit code $($app.ExitCode)"
           Get-ChildItem "$env:TEMP\folio-test-*" -Directory | Select-Object -ExpandProperty FullName
-          $library = Get-ChildItem "$env:TEMP\folio-test-*\folio.json" | Select-Object -First 1
+          $folder = Get-ChildItem "$env:TEMP\folio-test-*" -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          Get-ChildItem $folder.FullName
+          $library = Get-Item (Join-Path $folder.FullName 'folio.json')
           if (!$library -or !(Get-Content $library.FullName -Raw | ConvertFrom-Json).notes.Count) { throw 'Autosave failed' }
           if ($app.ExitCode -ne 0 -or $blank.ExitCode -ne 0) { throw 'Windows shutdown failed' }
       - name: Read application error details on failure
