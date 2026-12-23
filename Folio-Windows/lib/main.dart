@@ -34,7 +34,7 @@ Future<void> main(List<String> args) async {
     final dir = Directory.systemTemp.createTempSync('folio-test-');
     final log = File('$home/windows-test.log');
     File? copy;
-    var status = 1;
+    String message;
     try {
       final root = home;
       home = dir.path;
@@ -54,17 +54,15 @@ Future<void> main(List<String> args) async {
       if (ascii.decode(bytes.take(4).toList()) != '%PDF') {
         throw StateError('Round trip failed');
       }
-      log.writeAsStringSync(
-        'First frame, native PDF import, rendering and PDF export passed.',
-      );
-      status = 0;
+      message = 'PASS First frame, native PDF import, rendering and PDF export.';
     } catch (error, stack) {
-      log.writeAsStringSync('$error\n$stack');
+      message = '$error\n$stack';
     } finally {
       if (copy != null && copy.existsSync()) copy.deleteSync();
-      dir.deleteSync(recursive: true);
     }
-    exit(status);
+    // The installer test closes the window normally to exercise autosave.
+    log.writeAsStringSync(message, flush: true);
+    return;
   }
   runApp(const Folio());
 }

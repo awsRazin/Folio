@@ -15,7 +15,7 @@ jobs:
         working-directory: Folio-Windows
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Set up Flutter
@@ -39,11 +39,23 @@ jobs:
         run: |
           $setup = Start-Process .\dist\Folio-Windows-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
           if ($setup.ExitCode -ne 0) { throw "Installer failed $($setup.ExitCode)" }
+          $log = "$env:LOCALAPPDATA\Folio\windows-test.log"
           $app = Start-Process "$env:LOCALAPPDATA\Programs\Folio\folio.exe" -ArgumentList '--smoke-test' -PassThru
-          if (!$app.WaitForExit(90000)) { throw "Launch timed out" }
-          Get-Content "$env:LOCALAPPDATA\Folio\windows-test.log"
-          if ($app.ExitCode -ne 0) { throw "Launch failed $($app.ExitCode)" }
-      - uses: actions/upload-artifact@v4
+          $limit = (Get-Date).AddSeconds(90)
+          while (!(Test-Path $log) -and !$app.HasExited -and (Get-Date) -lt $limit) {
+            Start-Sleep -Milliseconds 250
+          }
+          if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
+          $message = Get-Content $log -Raw
+          Write-Host $message
+          if ($message -notlike 'PASS *') { throw 'PDF test failed' }
+          $app.Refresh()
+          if (!$app.CloseMainWindow()) { throw 'Unable to close Folio' }
+          if (!$app.WaitForExit(30000)) { throw 'Shutdown timed out' }
+          if ($app.ExitCode -ne 0) { throw "Shutdown failed $($app.ExitCode)" }
+          $library = Get-ChildItem "$env:TEMP\folio-test-*\folio.json" | Select-Object -First 1
+          if (!$library -or !(Get-Content $library.FullName -Raw | ConvertFrom-Json).notes.Count) { throw 'Autosave failed' }
+      - uses: actions/upload-artifact@v6
         with:
           name: Folio-Windows
           path: Folio-Windows/dist/Folio-Windows-Setup.exe
