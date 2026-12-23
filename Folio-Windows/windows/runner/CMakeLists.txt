@@ -42,6 +42,9 @@ target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 add_dependencies(${BINARY_NAME} flutter_assemble)
 
 # Use the non-V8 PDFium build and verify its archive before linking.
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
 include(FetchContent)
 FetchContent_Declare(pdfium_binary
   URL "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8230/pdfium-win-x64.tgz"
@@ -50,6 +53,11 @@ FetchContent_Declare(pdfium_binary
 FetchContent_MakeAvailable(pdfium_binary)
 target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${pdfium_binary_SOURCE_DIR}/include")
 target_link_libraries(${BINARY_NAME} PRIVATE "${pdfium_binary_SOURCE_DIR}/lib/pdfium.dll.lib")
-install(FILES "${pdfium_binary_SOURCE_DIR}/bin/pdfium.dll" DESTINATION "." COMPONENT Runtime)
-install(FILES "${pdfium_binary_SOURCE_DIR}/LICENSE" DESTINATION "pdfium" COMPONENT Runtime)
-install(DIRECTORY "${pdfium_binary_SOURCE_DIR}/licenses" DESTINATION "pdfium" COMPONENT Runtime)
+add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${pdfium_binary_SOURCE_DIR}/bin/pdfium.dll" "$<TARGET_FILE_DIR:${BINARY_NAME}>/pdfium.dll"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${pdfium_binary_SOURCE_DIR}/licenses" "$<TARGET_FILE_DIR:${BINARY_NAME}>/pdfium/licenses"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${pdfium_binary_SOURCE_DIR}/LICENSE" "$<TARGET_FILE_DIR:${BINARY_NAME}>/pdfium/LICENSE"
+  VERBATIM)
