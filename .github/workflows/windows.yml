@@ -1,0 +1,50 @@
+name: Folio for Windows
+on:
+  push:
+    branches: [windows-build, main]
+    paths: ['Folio-Windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: Folio-Windows
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Flutter
+        run: |
+          git clone --quiet --depth 1 --branch 3.38.9 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-pub lib test
+      - run: flutter test --no-pub -r expanded
+      - run: flutter build windows --release --no-pub
+      - name: Package Folio with the x64 Visual C++ runtime
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory | Sort-Object FullName -Descending | Select-Object -First 1
+          if (!$crt) { throw "Visual C++ runtime missing" }
+          Copy-Item "$($crt.FullName)\*.dll" build\windows\x64\runner\Release\
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup -y --no-progress }
+          & $compiler /Qp setup.iss
+      - name: Test installation, app launch and PDF round trip
+        run: |
+          $setup = Start-Process .\dist\Folio-Windows-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installer failed $($setup.ExitCode)" }
+          $app = Start-Process "$env:LOCALAPPDATA\Programs\Folio\folio.exe" -ArgumentList '--smoke-test' -PassThru
+          if (!$app.WaitForExit(90000)) { throw "Launch timed out" }
+          Get-Content "$env:LOCALAPPDATA\Folio\windows-test.log"
+          if ($app.ExitCode -ne 0) { throw "Launch failed $($app.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-Windows
+          path: Folio-Windows/dist/Folio-Windows-Setup.exe
+          if-no-files-found: error
