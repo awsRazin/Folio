@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 35
     defaults:
       run:
@@ -29,6 +29,13 @@ jobs:
       - run: flutter test -r expanded --no-pub
       - name: Build the arm64 device IPA for personal signing
         run: bash build-ipad.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Folio-iPad
+          path: |
+            Folio-iPad/dist/Folio-iPad.ipa
+            Folio-iPad/dist/Folio-iPad.ipa.sha256
+          if-no-files-found: error
       - name: Build the iPad simulator app
         run: flutter build ios --simulator --debug --no-pub
       - name: Verify iPad launch, PDF annotation and export
@@ -45,15 +52,12 @@ jobs:
             if [[ -s "$root/simulator.log" ]]; then break; fi
             sleep 1
           done
+          if [[ ! -s "$root/simulator.log" ]]; then
+            xcrun simctl spawn "$device" log show --last 2m --style compact --predicate 'process == "Runner"' | tail -80
+            exit 1
+          fi
           cat "$root/simulator.log"
           grep -q '^PASS' "$root/simulator.log"
           test -s "$root/Annotated.pdf"
           test -s "$root/folio.json"
           xcrun simctl terminate "$device" "$bundle"
-      - uses: actions/upload-artifact@v6
-        with:
-          name: Folio-iPad
-          path: |
-            Folio-iPad/dist/Folio-iPad.ipa
-            Folio-iPad/dist/Folio-iPad.ipa.sha256
-          if-no-files-found: error
