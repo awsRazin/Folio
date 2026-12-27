@@ -5,18 +5,20 @@
 <h1 align="center">Folio</h1>
 
 <p align="center">
-  An offline notebook for the web, Mac, Windows, iPad and Android tablets.<br>
+  An offline notebook for the web, Mac, Windows, Linux, iPad and Android tablets.<br>
   Type notes, sketch ideas, annotate PDFs and teach with a laser pointer.
 </p>
 
 <p align="center">
   <a href="https://awsrazin.github.io/Folio/"><strong>Open Folio Web</strong></a> ·
-  <a href="#install-folio-on-ipad"><strong>Install on iPad</strong></a>
+  <a href="#install-folio-on-ipad"><strong>Install on iPad</strong></a> ·
+  <a href="#install-folio-on-debian-or-ubuntu"><strong>Install on Linux</strong></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg"><strong>Download for Mac</strong></a> ·
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe"><strong>Download for Windows</strong></a> ·
+  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Debian.deb"><strong>Download Linux DEB</strong></a> ·
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk"><strong>Download Android APK</strong></a>
 </p>
 
@@ -44,10 +46,27 @@ Install Folio directly from Safari without a Mac or an Apple developer account. 
 | Web and iPad | [Open Folio Web](https://awsrazin.github.io/Folio/) | Connect once for offline setup. [Install on iPad](#install-folio-on-ipad) |
 | Mac | [Folio.dmg](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) | macOS 14 or later, Apple silicon or Intel |
 | Windows | [Folio-Windows-Setup.exe](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe) | Windows 10 version 1809 or later, or Windows 11, x64 |
+| Debian Linux | [Folio-Debian.deb](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Debian.deb) | Debian 13, Ubuntu 24.04 or a compatible desktop with WebKitGTK 4.1. [Install guide](#install-folio-on-debian-or-ubuntu) |
 | iPad (native) | [Folio-iPad.ipa](https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa) | iPadOS 16 or later. [Personal signing required](#native-ipad-app) |
 | Android | [Folio-Android.apk](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk) | Android 7.0 or later, ARM or x86-64 |
 
 Each device keeps its own library. Once installed, Folio works offline without a Folio account. Notes do not sync across devices. Export a marked-up PDF to share slides, or save typed notes as RTF or plain text.
+
+### Install Folio on Debian or Ubuntu
+
+1. Download [**Folio-Debian.deb**](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Debian.deb) and its [SHA-256 checksum](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Debian.deb.sha256) into the same folder.
+2. Open that folder in your file manager, right-click an empty area and choose **Open in Terminal**.
+3. Run this command to check the download and install Folio if the checksum matches.
+
+   ```sh
+   sha256sum --check Folio-Debian.deb.sha256 && sudo apt install ./Folio-Debian.deb
+   ```
+
+4. Open **Folio** from Applications or run `folio` as your regular user. APT may need internet access to fetch missing libraries. Folio works offline from the first launch.
+
+Press **Ctrl+O** to import PDF slides, **F11** for full screen and **L** in Draw mode to toggle the laser. Use **⋯ → Back up & restore → Save backup** to save your library as a ZIP. Choose **Restore ZIP** to merge notes or replace the library.
+
+[Linux guide, source and uninstall instructions](Folio-Debian/README.md)
 
 ### Windows
 
