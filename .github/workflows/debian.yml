@@ -1,0 +1,65 @@
+name: Folio for Debian
+on:
+  push:
+    branches: [debian-build, main]
+    paths: ['Folio-Debian/**', '.github/workflows/debian.yml']
+  pull_request:
+    paths: ['Folio-Debian/**', '.github/workflows/debian.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: Folio-Debian
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: Folio-Debian
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Check source and locked dependencies
+        run: |
+          npm ci --ignore-scripts --no-fund
+          npm audit --omit=dev --audit-level=high
+          python3 -m py_compile linux/folio.py test/desktop.py
+          for script in src/*.js tools/*.mjs test/*.js test/*.mjs; do node --check "$script"; done
+          npx --no-install prettier --check --single-quote --no-semi --print-width 105 src/*.js tools/*.mjs test/*.js test/*.mjs
+          npm test
+      - name: Package the editor and offline assets
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qy --no-install-recommends desktop-file-utils
+          npm run package
+          node test/fixture.mjs
+      - name: Verify installation and run Folio offline on Debian 13
+        run: |
+          docker build --quiet --file test/debian.Dockerfile --tag folio-debian-test .
+          docker run --rm --network none --shm-size=512m folio-debian-test
+      - name: Check installation and launch on Ubuntu 24.04
+        run: |
+          sudo apt-get install -qy --no-install-recommends ./out/Folio-Debian.deb dbus-x11 xvfb xauth fonts-dejavu-core
+          dpkg -V folio-notes
+          sh test/installed.sh
+      - name: Exercise the editing controls and restore into a fresh profile
+        run: |
+          export FOLIO_BROWSER=$(command -v google-chrome)
+          test -x "$FOLIO_BROWSER"
+          node tools/serve.mjs &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          sleep 1
+          npm run check
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Folio-Debian
+          path: |
+            Folio-Debian/out/Folio-Debian.deb
+            Folio-Debian/out/Folio-Debian.deb.sha256
+          if-no-files-found: error

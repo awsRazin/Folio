@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Folio
+GenericName=Notebook
+Comment=Write notes, draw, annotate PDFs and present slides offline
+Exec=folio %F
+TryExec=folio
+Icon=io.github.awsRazin.Folio
+Terminal=false
+Categories=Office;Education;
+Keywords=Notes;Writing;Drawing;Sketch;PDF;Laser;Presentation;
+MimeType=application/pdf;
+StartupNotify=true
+StartupWMClass=io.github.awsRazin.Folio

@@ -1,0 +1,13 @@
+Package: folio-notes
+Version: 1.3.0-1
+Architecture: all
+Maintainer: awsRazin <304953458+awsRazin@users.noreply.github.com>
+Section: editors
+Priority: optional
+Depends: python3 (>= 3.9), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1 (>= 2.42)
+Recommends: fonts-dejavu-core
+Homepage: https://github.com/awsRazin/Folio
+Description: Offline notebook with handwriting and PDF annotation
+ Write and organize rich text, draw shapes, annotate slides and teach
+ with a temporary laser pointer. Save and restore your library as a ZIP.
+ The desktop app stores your notes locally and needs no online account.
