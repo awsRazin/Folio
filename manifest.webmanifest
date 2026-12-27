@@ -1,0 +1,28 @@
+{
+  "name": "Folio — Notes & Drawing",
+  "short_name": "Folio",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fffcf7",
+  "theme_color": "#f6f2eb",
+  "icons": [
+    {
+      "src": "art/folio192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "art/folio512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "art/folio-mask.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f2eb" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Folio" />
+    <meta
+      name="description"
+      content="Write, sketch, annotate PDFs and present lessons with Folio. A private offline notebook in your browser."
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' blob: data:; font-src 'self' blob: data:; worker-src 'self' blob:; connect-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <title>Folio — Notes & Drawing</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./art/folio180.png" />
+    <link rel="icon" href="./art/folio192.png" />
+    <link rel="stylesheet" href="./app.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div id="loading" role="status">
+      <img src="./art/Folio.png" width="64" alt="" />Opening Folio…<noscript
+        >Enable JavaScript to use Folio.</noscript
+      >
+    </div>
+    <div id="workspace" hidden>
+      <button id="scrim" aria-label="Close library"></button>
+      <aside id="sidebar" aria-label="Library">
+        <header>
+          <img src="art/Folio.png" width="44" height="44" alt="" />
+          <h1>Folio</h1>
+          <div class="spacer"></div>
+          <div id="appearance"></div>
+        </header>
+        <div id="create"></div>
+        <nav id="collections" aria-label="Collections and folders"></nav>
+        <div id="sidefoot">
+          <img src="art/Landscape.png" alt="" />
+          <div id="settings"></div>
+        </div>
+      </aside>
+      <aside id="notelist" aria-label="Notes">
+        <header>
+          <div id="openNav"></div>
+          <h2 id="collection">All Notes</h2>
+          <div id="sort"></div>
+        </header>
+        <label id="searchbox"
+          ><span id="searchIcon"></span
+          ><input
+            type="search"
+            id="search"
+            placeholder="Search notes"
+            aria-label="Search notes"
+            autocomplete="off"
+          /><kbd>⌘F</kbd></label
+        >
+        <div id="results"></div>
+        <div id="listActions"></div>
+      </aside>
+      <main id="main">
+        <header id="top"></header>
+        <div id="empty" hidden></div>
+        <section id="note">
+          <div id="heading">
+            <input
+              id="title"
+              type="text"
+              placeholder="Untitled"
+              aria-label="Note title"
+              autocomplete="off"
+            />
+            <div id="date"></div>
+          </div>
+          <div id="writing">
+            <div id="format" class="strip" role="toolbar" aria-label="Text formatting"></div>
+            <div id="editor"></div>
+            <footer id="status">
+              <span id="save-state"></span><span id="availability"></span><span id="counts"></span>
+            </footer>
+          </div>
+          <div id="sketch" hidden>
+            <div id="drawbar" role="toolbar" aria-label="Drawing tools" class="strip"></div>
+            <div id="props" role="toolbar" aria-label="Tool options" class="strip"></div>
+            <div id="stage" tabindex="0" aria-label="Drawing workspace">
+              <div id="page">
+                <canvas id="base"></canvas>
+                <canvas id="marks"></canvas>
+                <canvas id="overlay" aria-label="Draw or select objects"></canvas>
+              </div>
+              <div id="canvasStatus" role="status" hidden></div>
+            </div>
+            <div id="pager" role="toolbar" aria-label="Page and zoom controls" class="strip"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div id="pop" hidden></div>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+    <dialog id="dialog" aria-labelledby="dialogTitle"></dialog>
+    <input id="upload" type="file" hidden />
+    <input id="pdfInput" type="file" accept="application/pdf,.pdf" hidden />
+    <input id="photoInput" type="file" accept="image/*" hidden />
+  </body>
+</html>
