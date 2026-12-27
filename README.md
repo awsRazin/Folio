@@ -5,26 +5,46 @@
 <h1 align="center">Folio</h1>
 
 <p align="center">
-  An offline notebook for Mac, Windows, iPad and Android tablets.<br>
+  An offline notebook for the web, Mac, Windows, iPad and Android tablets.<br>
   Type notes, sketch ideas, annotate PDFs and teach with a laser pointer.
+</p>
+
+<p align="center">
+  <a href="https://awsrazin.github.io/Folio/"><strong>Open Folio Web</strong></a> ·
+  <a href="#install-folio-on-ipad"><strong>Install on iPad</strong></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg"><strong>Download for Mac</strong></a> ·
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe"><strong>Download for Windows</strong></a> ·
-  <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa"><strong>iPad IPA for personal signing</strong></a> ·
   <a href="https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk"><strong>Download Android APK</strong></a>
 </p>
+
+<a name="ipad"></a>
+
+## Install Folio on iPad
+
+Install Folio directly from Safari without a Mac or an Apple developer account. The web app works without weekly renewals.
+
+1. On your iPad, open [**Folio Web**](https://awsrazin.github.io/Folio/) in **Safari**.
+2. Tap **Share** (the square with an upward arrow), then **Add to Home Screen**. If the option is hidden, tap **View More** first.
+3. Turn on **Open as Web App** if shown, then tap **Add**.
+4. Open **Folio** from your Home Screen while still online. Wait for **Offline ready** below the text editor or in the sidebar. You can now use Folio offline.
+
+**Keep your notes safe.** Safari and the Home Screen app can have separate libraries. Use the Home Screen icon each time. In a note, tap **⋯ → Back up & restore → Save backup** and save the ZIP to Files. Choose **Restore ZIP** in the same menu to bring your notes into another copy of Folio Web.
+
+[Apple’s Safari guide](https://support.apple.com/guide/ipad/ipad8f1f7a29/ipados) · [Optional native iPad app](#native-ipad-app)
 
 ![Folio in Draw mode with a mountain sketch, a highlighted river, and stickers on dotted paper](docs/images/drawing.png)
 
 ## Get Folio 1.3
 
-| Platform | Download | Requirements |
+| Platform | Open or download | Requirements |
 | --- | --- | --- |
+| Web and iPad | [Open Folio Web](https://awsrazin.github.io/Folio/) | Connect once for offline setup. [Install on iPad](#install-folio-on-ipad) |
 | Mac | [Folio.dmg](https://github.com/awsRazin/Folio/releases/latest/download/Folio.dmg) | macOS 14 or later, Apple silicon or Intel |
 | Windows | [Folio-Windows-Setup.exe](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Windows-Setup.exe) | Windows 10 version 1809 or later, or Windows 11, x64 |
-| iPad | [Folio-iPad.ipa](https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa) | iPadOS 16 or later. [Personal signing required](#ipad) |
+| iPad (native) | [Folio-iPad.ipa](https://github.com/awsRazin/Folio/releases/latest/download/Folio-iPad.ipa) | iPadOS 16 or later. [Personal signing required](#native-ipad-app) |
 | Android | [Folio-Android.apk](https://github.com/awsRazin/Folio/releases/latest/download/Folio-Android.apk) | Android 7.0 or later, ARM or x86-64 |
 
 Each device keeps its own library. Once installed, Folio works offline without a Folio account. Notes do not sync across devices. Export a marked-up PDF to share slides, or save typed notes as RTF or plain text.
@@ -37,7 +57,9 @@ Each device keeps its own library. Once installed, Folio works offline without a
 
 See the [Windows guide and source](https://github.com/awsRazin/Folio/tree/main/Folio-Windows) for keyboard shortcuts and build instructions.
 
-### iPad
+### Native iPad app
+
+For the simplest setup, [install Folio Web from Safari](#install-folio-on-ipad).
 
 **The IPA requires personal signing.** Downloading it in Safari saves the file. To run it, use [the iPad installation guide](https://github.com/awsRazin/Folio/tree/main/Folio-iPad#install-with-a-mac-and-altstore-classic) with AltStore Classic and a Mac, or build and sign the source with Xcode.
 
@@ -51,7 +73,7 @@ Download the APK on the tablet, open it from **Downloads** and tap **Install**. 
 
 ### Your first class on iPad, Windows or Android
 
-1. Choose **Import PDF** beside the library title to open slides in a new note. Use **⌘O** on iPad or **Ctrl+O** on Windows.
+1. Choose **Import PDF** to open slides in a new note. In Folio Web, tap the sidebar icon if the notes list is hidden. In the native apps, use **⌘O** on iPad or **Ctrl+O** on Windows.
 2. Write or highlight over the slides. Use the wand to turn a rough stroke into a line, shape or sine wave. Add pictures, stickers or text, then use **Select** to move and resize them.
 3. Switch to focus mode and use the laser to point things out. The trail fades as you present. Use the share menu to save an **Annotated PDF** with your marks. The original slides stay unchanged.
 
